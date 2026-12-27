@@ -38,6 +38,22 @@ and a physical HoloLens 1 (see "Requirements").
   written (would risk guessing APIs without the toolchain). Provide/confirm the toolchain
   + a HL1 device (or that the build/capture runs on the user's side) to proceed.
 
+## Milestone 2 prep (PC, synthetic) + HL1 capture app plan
+- M2 PC logic (done, synthetic-tested): `pc/depth_error.py` + `pc/test_depth_error.py` —
+  fit a linear correction (a*depth+b) from flat targets at known distances and report
+  bias/RMSE. Verified: `bias=25.02mm rmse=26.48mm -> a=0.9803 b=-4.86, rmse=2.93mm`
+  (recovers a simulated 1.02x/+5mm bias; RMSE -> noise floor). Real M2 (measure the HL1
+  depth against physical flat targets + correct) needs the device.
+- HL1 capture app plan (UNVERIFIED — needs the Windows toolchain + a HL1 device; no API
+  guessing beyond the verified HoloLensForCV sensor types): an x86 WinRT/C++ layer using
+  HoloLensForCV (Short/LongThrowToFDepth + …Reflectivity, VisibleLight*, IMU,
+  SpatialPerception for calibration) that streams one depth frame + intrinsics (and pose
+  if available) over TCP in the `pc/stream_receiver.py` protocol, plus a Unity x86 IL2CPP
+  host. Build: Unity 2019.4/2018.4 + VS2017/2019 + Win10 SDK, x86 IL2CPP + unsafe code,
+  restricted capabilities. This is the M1 headset half and the source for M2's real
+  flat-target captures. Not written (would risk unverified APIs); provide/confirm the
+  toolchain + device to implement/build it.
+
 ## Toolchain / build (headset side) — needs Windows + HL1
 - Unity 2019.4 LTS (fork 2019.4.22f1; fallback 2018.4 LTS), VS2017/2019, Windows 10
   SDK (legacy UWP/HL1), RS4+ device (17763.678), x86 IL2CPP + allow unsafe code,
@@ -50,8 +66,9 @@ and a physical HoloLens 1 (see "Requirements").
 
 ## Verified here vs pending
 - Verified (synthetic, this Linux host): `pc/` depth→points (numpy) + pose + .ply, the
-  ArUco probe logic (OpenCV 5 API), and the Milestone-1 TCP ingest (`pc/test_stream_e2e.py`
-  all pass). open3d SIGILLs on this non-AVX host, hence the numpy core.
+  ArUco probe logic (OpenCV 5 API), the Milestone-1 TCP ingest (`pc/test_stream_e2e.py`),
+  and the Milestone-2 flat-target correction logic (`pc/test_depth_error.py` all pass).
+  open3d SIGILLs on this non-AVX host, hence the numpy core.
 - Pending (needs Windows HL1 toolchain + HoloLens 1 device): HL1 x86 plugin/Unity
   build (R4), real ArUco IR-vs-visible-light test (R2), short/long-throw ranges
   (R1), and all device depth/calibration/fusion/STL results (R3).

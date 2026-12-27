@@ -20,15 +20,19 @@ Open3D is used on the real PC for .pcd / visualization / algos (see open3d note)
   LE mm depth) → back-project → `.ply`, replies with a JSON result (Milestone 1 PC half).
 - `test_stream_e2e.py` — Milestone 1 PC end-to-end (synthetic): "headset" client streams
   a plane depth + calibration over TCP → receiver → `.ply`; verifies points/z/pose.
+- `depth_error.py` — M2 PC logic: fit a linear correction (a*depth+b) from flat targets
+  at known distances and report error stats (median bias / RMSE).
+- `test_depth_error.py` — M2 synthetic prep: flat targets with simulated bias/scale/noise;
+  fit the correction and verify RMSE drops to the noise floor.
 
 ## Run the tests (no device needed)
 ```
 python -m venv .venv && . .venv/bin/activate
 pip install numpy opencv-python-headless      # open3d optional
-cd pc && python test_pipeline.py && python test_stream_e2e.py
+cd pc && python test_pipeline.py && python test_stream_e2e.py && python test_depth_error.py
 ```
 Expected: `PASS depth_plane`, `PASS apply_pose`, `PASS aruco_detect`, `PASS stream_e2e`,
-`PASS stream_e2e_pose`, all passed.
+`PASS stream_e2e_pose`, `PASS depth_error`, all passed.
 
 ## open3d note
 open3d 0.20 SIGILLs (illegal instruction) on this dev host because the CPU has no
@@ -43,3 +47,5 @@ back-projection math; it cannot replace on-device captures (the emulator can't e
 see docs/RESEARCH-R1-R4.md R3). The Milestone-1 headset half — "record one depth frame
 with calibration" on the HL1 — needs the device + the Windows HL1 toolchain (not
 available from this Linux host); only the PC ingest half is implemented/tested here.
+The M2 PC logic (flat-target correction) is implemented + synthetic-tested; the real M2
+measurement (HL1 depth vs physical flat targets) needs the device.
