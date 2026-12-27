@@ -113,13 +113,17 @@ def mesh_and_stl(sdf, voxel, bounds, out_stl):
         pass
     watertight = bool(mesh.is_watertight)
     if not watertight:
-        # Robust closing for uint16 mm quantized depth (real HL1): threshold the SDF to
-        # occupancy, binary-close (fills the boundary holes left by 1 mm quantization),
-        # keep the largest component, and re-march the boundary -> watertight mesh.
+        # Robust closing for uint16 mm quantized depth (real HL1): upsample the SDF 2x
+        # (finer ~1.25mm voxel), threshold to occupancy, binary-close (fills the 1 mm
+        # quantization boundary holes), keep the largest component, and re-march. The finer
+        # voxel reduces the closing's ~1-voxel expansion (better scale accuracy than 2.5mm).
         try:
             import numpy as _np
             from scipy import ndimage as _ndi
-            occ = sdf < 0
+            up = 2
+            sdf_u = _ndi.zoom(sdf, up, order=1)
+            voxel_f = voxel / up
+            occ = sdf_u < 0
             occ = _ndi.binary_closing(occ, structure=_ndi.generate_binary_structure(3, 3), iterations=1)
             lab, _n = _ndi.label(occ)
             if _n > 0:
@@ -127,7 +131,7 @@ def mesh_and_stl(sdf, voxel, bounds, out_stl):
                 occ = lab == sizes.argmax()
             sdf2 = _np.where(occ, -1.0, 1.0)
             v2, f2, _n2, _v2 = measure.marching_cubes(sdf2, level=0.0)
-            mesh2 = trimesh.Trimesh(vertices=v2 * voxel - bounds, faces=f2, process=False)
+            mesh2 = trimesh.Trimesh(vertices=v2 * voxel_f - bounds, faces=f2, process=False)
             if len(mesh2.faces) > 0:
                 mesh = mesh2
                 watertight = bool(mesh.is_watertight)
