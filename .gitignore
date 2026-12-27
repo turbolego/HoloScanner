@@ -368,3 +368,7 @@ __pycache__/
 *.pyc
 .venv/
 .venv-pc/
+.venv-pc3/
+*.ply
+*.stl
+out/
