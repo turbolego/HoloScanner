@@ -64,3 +64,8 @@ measurement (HL1 depth vs physical flat targets) needs the device.
 - M1 (`test_stream_e2e.py`) and M2 (`test_depth_error.py`) synthetic tests pass with `.venv-pc3`.
 - The app build (HL1 x86 UWP capture) is BLOCKED: the guest VS 2022 BuildTools cannot install
   the UWP/UniversalTools workload (see `docs/HL1-TOOLCHAIN-BLOCKER.md`, commit 79f8137d).
+
+- `scikit-image` + `trimesh` installed in `.venv-pc3` (marching cubes + STL/watertight). `pc/test_fusion_stl_numpy.py`
+  verifies the **numpy-only M4** (TSDF ray-cast -> skimage marching_cubes -> trimesh watertight STL, mm-scale)
+  HERE: watertight=True, ~98.5mm for a 50mm-radius sphere. The Open3D TSDF->STL (`test_fusion_stl.py`) is for the
+  Windows 11 AVX PC (SIGILL on this non-AVX Linux host). Real M1-M4 need the physical HoloLens 1.
