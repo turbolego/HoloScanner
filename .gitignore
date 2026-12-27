@@ -362,3 +362,9 @@ Data/
 .idea/
 .fleet/
 cmake-build-*
+
+# Python / venv (port PC-side)
+__pycache__/
+*.pyc
+.venv/
+.venv-pc/

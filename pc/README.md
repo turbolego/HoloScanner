@@ -1,0 +1,37 @@
+# pc/ — PC-side processing (Python + numpy; Open3D optional)
+
+This is the PC half of the HoloScanner→HoloLens 1 port, per the spec "PC side runs on
+Windows 11: Python and Open3D, CPU first." The core math is numpy so it runs anywhere;
+Open3D is used on the real PC for .pcd / visualization / algos (see open3d note).
+
+## Modules
+- `depth_to_pointcloud.py` — back-project a ToF depth map (mm; short- or long-throw) +
+  camera intrinsics into an (N,3) point cloud (meters, camera frame), optionally apply a
+  4x4 camera-to-world pose, and write `.ply` (or `.npy`). Invalid/zero depth dropped.
+  `to_open3d()` wraps points in an Open3D cloud (lazy import).
+- `aruco_probe.py` — R2 probe: detect ArUco markers in a grayscale image (works for
+  either the IR-reflectivity stream or the visible-light stream — it is stream-agnostic).
+  Optionally solves a per-marker pose (assumes a square marker). OpenCV 4.x and 5.x APIs
+  both handled.
+- `make_synthetic.py` — synthetic HL1-style depth plane + ArUco board (for tests).
+- `test_pipeline.py` — synthetic-data tests (no device).
+
+## Run the tests (no device needed)
+```
+python -m venv .venv && . .venv/bin/activate
+pip install numpy opencv-python-headless      # open3d optional
+cd pc && python test_pipeline.py
+```
+Expected: `PASS depth_plane`, `PASS apply_pose`, `PASS aruco_detect`, all passed.
+
+## open3d note
+open3d 0.20 SIGILLs (illegal instruction) on this dev host because the CPU has no
+AVX/AVX2 (Xeon X5647). The numpy core here avoids that; use Open3D on the actual
+PC/Windows machine for .pcd/viz/algos.
+
+## What needs the HoloLens 1 device (R3)
+The real R2 determination (does ArUco work in the depth camera's IR-reflectivity image
+vs the visible-light image) and the real short/long-throw ranges/behavior (R1) require
+the actual HL1 device streams. This synthetic suite validates the probe *logic* and the
+back-projection math; it cannot replace on-device captures (the emulator can't either —
+see docs/RESEARCH-R1-R4.md R3).
