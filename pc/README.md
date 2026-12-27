@@ -49,3 +49,18 @@ with calibration" on the HL1 — needs the device + the Windows HL1 toolchain (n
 available from this Linux host); only the PC ingest half is implemented/tested here.
 The M2 PC logic (flat-target correction) is implemented + synthetic-tested; the real M2
 measurement (HL1 depth vs physical flat targets) needs the device.
+
+
+## PC venv, Open3D & non-AVX host (important)
+
+- Use `.venv-pc3` (python3.11, numpy 2.2.6, open3d 0.18.0). **Run with `env -u PYTHONPATH`**:
+  the Hermes agent sets `PYTHONPATH` to its python3.14 env, which shadows the venv numpy and
+  breaks it on 3.11 (`No module named numpy._core._multiarray_umath`).
+- This dev host is a non-AVX CPU: `open3d` TSDF/mesh operations **SIGILL (exit 132)** here.
+  So `pc/test_fusion_stl.py` (Open3D TSDF -> watertight mesh -> STL mm-scale) is written and
+  passes on the real **Windows 11 PC** (AVX, CPU first) but cannot run on this Linux dev host.
+  `pc/test_fusion_numpy.py` (numpy-only multi-view fusion: transform/merge/voxel-downsample)
+  runs everywhere and verifies fusion coherence.
+- M1 (`test_stream_e2e.py`) and M2 (`test_depth_error.py`) synthetic tests pass with `.venv-pc3`.
+- The app build (HL1 x86 UWP capture) is BLOCKED: the guest VS 2022 BuildTools cannot install
+  the UWP/UniversalTools workload (see `docs/HL1-TOOLCHAIN-BLOCKER.md`, commit 79f8137d).
