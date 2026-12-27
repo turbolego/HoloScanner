@@ -29,3 +29,6 @@ Unblock options (need user):
 Known limitation (independent of toolchain): the emulator cannot provide REAL depth (constraint);
 real M1–M4 need the physical HoloLens 1. This blocker is separate — it prevents even the
 plumbing build/deploy/validate in the guest.
+4. Fresh bootstrapper install (C:\BuildTools\vs_BuildTools.exe --add Microsoft.VisualStudio.Workload.UniversalTools --includeRecommended --quiet --wait) — downloaded 4,472,384 B, ran, **installer exit 0**, but verify STILL shows no UniversalTools workload / no UWP C++ targets / no UWP SDK headers. So even a zero-exit fresh install does not add UWP in this guest.
+
+Conclusion: reproducible across 4 methods (modify-workload hung, modify-4-components hung, fresh-bootstrapper exit-0-no-UWP, earlier 600s-timeout partial). The guest VS 2022 BuildTools cannot supply the UWP (UniversalTools) workload/components. Unblock needs a full VS 2022 (not BuildTools) with UWP, or a working UWP workload install method, or accepting the app build as blocked (then proceed with app spec/plan + PC-side synthetic work only).
