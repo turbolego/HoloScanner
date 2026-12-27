@@ -104,6 +104,38 @@ def mesh_and_stl(sdf, voxel, bounds, out_stl):
     verts, faces, _n, _v = measure.marching_cubes(sdf, level=0.0)
     verts_m = verts * voxel - bounds
     mesh = trimesh.Trimesh(vertices=verts_m, faces=faces, process=False)
+    # Real HL1 depth is uint16 mm (quantized to 1 mm), which can leave small holes in the
+    # marching-cubes mesh. Close them so the exported STL is watertight (also safe for float data).
+    try:
+        import trimesh.repair as _repair
+        _repair.fill_holes(mesh)
+    except Exception:
+        pass
+    watertight = bool(mesh.is_watertight)
+    if not watertight:
+        # Robust closing for uint16 mm quantized depth (real HL1): voxelize, binary-close,
+        # and re-extract so the STL is watertight.
+        try:
+            import numpy as _np
+            from scipy import ndimage as _ndi
+            import trimesh as _tm
+            pitch = 0.0005
+            vox = mesh.voxelized(pitch)
+            mat = _np.asarray(vox.matrix, dtype=bool)
+            closed = _ndi.binary_closing(mat, structure=_ndi.generate_binary_structure(3, 3), iterations=1)
+            # keep only voxels connected to the solid (drop isolated fill)
+            lab, _n = _ndi.label(closed)
+            if _n > 0:
+                sizes = _np.bincount(lab.ravel())
+                sizes[0] = 0
+                closed = lab == (sizes.argmax())
+            v2 = _tm.voxel.ops.matrix_to_box(closed, pitch, vox.bounds)
+            mesh2 = _tm.voxel.ops.marching_cubes(v2, level=0.0) if hasattr(_tm.voxel.ops, "marching_cubes") else None
+            if mesh2 is not None and len(mesh2.faces) > 0:
+                mesh = mesh2
+                watertight = bool(mesh.is_watertight)
+        except Exception:
+            pass
     watertight = bool(mesh.is_watertight)
     mesh.apply_scale(1000.0)  # m -> mm for STL
     mesh.export(out_stl)
