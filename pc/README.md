@@ -69,3 +69,29 @@ measurement (HL1 depth vs physical flat targets) needs the device.
   verifies the **numpy-only M4** (TSDF ray-cast -> skimage marching_cubes -> trimesh watertight STL, mm-scale)
   HERE: watertight=True, ~98.5mm for a 50mm-radius sphere. The Open3D TSDF->STL (`test_fusion_stl.py`) is for the
   Windows 11 AVX PC (SIGILL on this non-AVX Linux host). Real M1-M4 need the physical HoloLens 1.
+
+
+## Phase 6 — reproducible workflow (numpy default, Open3D optional)
+
+Pipeline: raw captures -> calibration -> multi-frame fusion -> TSDF -> watertight STL (mm) -> validation report.
+Numpy default (runs on any CPU incl. non-AVX). Open3D optional (`--open3d`, AVX machines; open3d 0.20 SIGILLs on non-AVX).
+
+Files:
+- `pipeline.py` — `python pipeline.py --dataset <dir> --out <stl> [--ref-dims dx,dy,dz] [--open3d]`. Loads
+  `<dir>/view_*/depth.npy` + `intrinsics.json` (fx,fy,cx,cy,unit m|mm) + `pose.npy` (4x4 cam->world),
+  fuses (numpy TSDF -> skimage marching_cubes -> trimesh watertight STL in mm), writes `<out>_report.json`
+  (n_views, points/view, watertight, STL extents mm, dimension error vs --ref-dims). Reuses the verified
+  `_build_tsdf` from `test_fusion_stl_numpy.py`.
+- `make_dataset.py` — synthetic dataset generator (float meters, unit "m") for regression/testing.
+- `receiver_save.py` — HL1 capture receiver (Ubuntu/Linux): ingests the M1 stream protocol and saves
+  RAW captures (`depth.npy` uint16 mm + intrinsics unit "mm" + pose.npy) per frame, so reconstruction
+  can be repeated WITHOUT rescanning. Also writes a .ply per frame (M1 convenience).
+- `test_workflow.py` — end-to-end synthetic regression: make_dataset -> pipeline -> watertight STL (mm) + report.
+- `run_workflow.sh` — reproducible runner: `./run_workflow.sh synthetic` or `./run_workflow.sh real <dataset> <out.stl> [ref]`.
+
+Dataset layout (same for synthetic and real): `<dir>/view_*/depth.npy` (unit from intrinsics.json: "m"=float meters or "mm"=uint16),
+`intrinsics.json` {fx,fy,cx,cy,unit}, `pose.npy` (4x4 cam->world m, identity if absent).
+
+Tests (synthetic; real needs device): `test_stream_e2e` (M1), `test_depth_error` (M2), `test_fusion_numpy` (M3 fusion),
+`test_fusion_stl_numpy` (M4 numpy TSDF->STL), `test_pipeline`, `test_workflow` (Phase 6 e2e). All pass on this non-AVX host.
+Real datasets come from the HL1 capture app -> receiver_save.py -> pipeline.py. The app build is blocked (no UWP toolchain in guest).
