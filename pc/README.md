@@ -15,14 +15,20 @@ Open3D is used on the real PC for .pcd / visualization / algos (see open3d note)
   both handled.
 - `make_synthetic.py` — synthetic HL1-style depth plane + ArUco board (for tests).
 - `test_pipeline.py` — synthetic-data tests (no device).
+- `stream_receiver.py` — PC ingest: TCP receiver for a streamed HL1 depth frame +
+  calibration (JSON header {width,height,fx,fy,cx,cy,depth_unit,pose?,out?} + raw uint16
+  LE mm depth) → back-project → `.ply`, replies with a JSON result (Milestone 1 PC half).
+- `test_stream_e2e.py` — Milestone 1 PC end-to-end (synthetic): "headset" client streams
+  a plane depth + calibration over TCP → receiver → `.ply`; verifies points/z/pose.
 
 ## Run the tests (no device needed)
 ```
 python -m venv .venv && . .venv/bin/activate
 pip install numpy opencv-python-headless      # open3d optional
-cd pc && python test_pipeline.py
+cd pc && python test_pipeline.py && python test_stream_e2e.py
 ```
-Expected: `PASS depth_plane`, `PASS apply_pose`, `PASS aruco_detect`, all passed.
+Expected: `PASS depth_plane`, `PASS apply_pose`, `PASS aruco_detect`, `PASS stream_e2e`,
+`PASS stream_e2e_pose`, all passed.
 
 ## open3d note
 open3d 0.20 SIGILLs (illegal instruction) on this dev host because the CPU has no
@@ -34,4 +40,6 @@ The real R2 determination (does ArUco work in the depth camera's IR-reflectivity
 vs the visible-light image) and the real short/long-throw ranges/behavior (R1) require
 the actual HL1 device streams. This synthetic suite validates the probe *logic* and the
 back-projection math; it cannot replace on-device captures (the emulator can't either —
-see docs/RESEARCH-R1-R4.md R3).
+see docs/RESEARCH-R1-R4.md R3). The Milestone-1 headset half — "record one depth frame
+with calibration" on the HL1 — needs the device + the Windows HL1 toolchain (not
+available from this Linux host); only the PC ingest half is implemented/tested here.

@@ -25,6 +25,19 @@ and a physical HoloLens 1 (see "Requirements").
 - Reimplement (no-license refs): `mr_postprocess`, `HoloLensForCV-Unity`,
   `HoloLensDataAcquisition`, `HoloLens-Sensing` → see THIRD_PARTY.md.
 
+## Milestone 1 — status (PC ingest done; headset capture blocked on device)
+- PC (done, synthetic-tested): `pc/stream_receiver.py` + `pc/test_stream_e2e.py` — a
+  "headset" client streams a planar depth frame (1.0 m) + intrinsics (and optional pose)
+  over TCP; the receiver back-projects and writes a `.ply`. Verified: `PASS stream_e2e:
+  19008 pts, z=1.0m` and `PASS stream_e2e_pose: 4800 pts`.
+- Headset capture (blocked): "record one depth frame with calibration" needs the HL1 x86
+  capture (HoloLensForCV sensor types + SpatialPerception calibration) streaming the same
+  frame+calibration to the PC — requires the Windows HL1 toolchain (VS2017/2019, Win10
+  SDK, Unity 2019.4/2018.4, x86 IL2CPP) + a physical HoloLens 1, neither available here.
+  Per constraints, no device behavior is claimed tested; the capture plugin/app is not
+  written (would risk guessing APIs without the toolchain). Provide/confirm the toolchain
+  + a HL1 device (or that the build/capture runs on the user's side) to proceed.
+
 ## Toolchain / build (headset side) — needs Windows + HL1
 - Unity 2019.4 LTS (fork 2019.4.22f1; fallback 2018.4 LTS), VS2017/2019, Windows 10
   SDK (legacy UWP/HL1), RS4+ device (17763.678), x86 IL2CPP + allow unsafe code,
@@ -36,9 +49,9 @@ and a physical HoloLens 1 (see "Requirements").
   (emulator = plumbing only, R3).
 
 ## Verified here vs pending
-- Verified (synthetic, this Linux host): `pc/` depth→points (numpy) + pose + .ply, and
-  the ArUco probe logic (OpenCV 5 API) — `pc/test_pipeline.py` all pass.
-  open3d SIGILLs on this non-AVX host, hence the numpy core.
+- Verified (synthetic, this Linux host): `pc/` depth→points (numpy) + pose + .ply, the
+  ArUco probe logic (OpenCV 5 API), and the Milestone-1 TCP ingest (`pc/test_stream_e2e.py`
+  all pass). open3d SIGILLs on this non-AVX host, hence the numpy core.
 - Pending (needs Windows HL1 toolchain + HoloLens 1 device): HL1 x86 plugin/Unity
   build (R4), real ArUco IR-vs-visible-light test (R2), short/long-throw ranges
   (R1), and all device depth/calibration/fusion/STL results (R3).
