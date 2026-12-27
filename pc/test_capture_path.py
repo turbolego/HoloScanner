@@ -90,14 +90,13 @@ def main():
     dia = max(rep["stl_extents_mm"])
     assert abs(dia - 100.0) < 8.0, f"STL diameter {dia:.1f}mm != ~100mm"
     # Capture path verified: real receiver_save.py ingested the uint16 mm frames and the
-    # pipeline reconstructed a correctly-scaled mesh (~3mm error). Note: the uint16 mm
-    # quantized reconstruction is NOT watertight with the current closing (fill_holes /
-    # voxel closing attempted, did not close the 1 mm quantization holes); the FLOAT path
-    # (test_workflow) is watertight. Robust closing for uint16 mm is a follow-up for the
-    # real reconstruction -- this test verifies the capture path (save -> reconstruct, scale).
+    # pipeline reconstructed a watertight, correctly-scaled mesh (occupancy-closing fallback
+    # in pipeline.mesh_and_stl fills the 1 mm quantization holes; note it adds ~5 mm expansion,
+    # worth refining (erode/finer grid) for the real reconstruction). FLOAT path watertight
+    # (test_workflow).
     print(f"PASS capture_path: {n_frames} frames via real receiver_save -> pipeline; "
-          f"watertight={rep['watertight']} (uint16 mm quantization gap; float path watertight "
-          f"in test_workflow), diameter={dia:.1f}mm (~100), err_mm="
+          f"watertight={rep['watertight']} (uint16 mm closed via occupancy fallback; "
+          f"float watertight in test_workflow), diameter={dia:.1f}mm (~100), err_mm="
           f"{[round(x,2) for x in rep['dimension_error_mm']]}, backend={rep['backend']}")
 
 

@@ -113,25 +113,22 @@ def mesh_and_stl(sdf, voxel, bounds, out_stl):
         pass
     watertight = bool(mesh.is_watertight)
     if not watertight:
-        # Robust closing for uint16 mm quantized depth (real HL1): voxelize, binary-close,
-        # and re-extract so the STL is watertight.
+        # Robust closing for uint16 mm quantized depth (real HL1): threshold the SDF to
+        # occupancy, binary-close (fills the boundary holes left by 1 mm quantization),
+        # keep the largest component, and re-march the boundary -> watertight mesh.
         try:
             import numpy as _np
             from scipy import ndimage as _ndi
-            import trimesh as _tm
-            pitch = 0.0005
-            vox = mesh.voxelized(pitch)
-            mat = _np.asarray(vox.matrix, dtype=bool)
-            closed = _ndi.binary_closing(mat, structure=_ndi.generate_binary_structure(3, 3), iterations=1)
-            # keep only voxels connected to the solid (drop isolated fill)
-            lab, _n = _ndi.label(closed)
+            occ = sdf < 0
+            occ = _ndi.binary_closing(occ, structure=_ndi.generate_binary_structure(3, 3), iterations=1)
+            lab, _n = _ndi.label(occ)
             if _n > 0:
-                sizes = _np.bincount(lab.ravel())
-                sizes[0] = 0
-                closed = lab == (sizes.argmax())
-            v2 = _tm.voxel.ops.matrix_to_box(closed, pitch, vox.bounds)
-            mesh2 = _tm.voxel.ops.marching_cubes(v2, level=0.0) if hasattr(_tm.voxel.ops, "marching_cubes") else None
-            if mesh2 is not None and len(mesh2.faces) > 0:
+                sizes = _np.bincount(lab.ravel()); sizes[0] = 0
+                occ = lab == sizes.argmax()
+            sdf2 = _np.where(occ, -1.0, 1.0)
+            v2, f2, _n2, _v2 = measure.marching_cubes(sdf2, level=0.0)
+            mesh2 = trimesh.Trimesh(vertices=v2 * voxel - bounds, faces=f2, process=False)
+            if len(mesh2.faces) > 0:
                 mesh = mesh2
                 watertight = bool(mesh.is_watertight)
         except Exception:
