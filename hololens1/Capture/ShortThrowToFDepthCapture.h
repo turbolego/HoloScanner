@@ -29,7 +29,6 @@ namespace HoloLensForCV
             Windows::Graphics::Imaging::SoftwareBitmap^ bitmap,
             double fx, double fy, double cx, double cy,
             const Windows::Foundation::Numerics::float4x4& frameToOrigin,
-            const std::wstring& outPath,
             std::vector<uint8_t>& out);
 
         void Log(const std::wstring& msg);

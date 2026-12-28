@@ -41,7 +41,6 @@ namespace HoloLensForCV
             Windows::Graphics::Imaging::SoftwareBitmap^ bitmap,
             double fx, double fy, double cx, double cy,
             const Windows::Foundation::Numerics::float4x4& frameToOrigin,
-            const std::wstring& outPath /*unused; kept for signature symmetry*/,
             std::vector<uint8_t>& out)
         {
             if (bitmap == nullptr || bitmap->PixelWidth <= 0 || bitmap->PixelHeight <= 0)
@@ -124,7 +123,7 @@ namespace HoloLensForCV
         }
         catch (Platform::Exception^ e)
         {
-            Log(L"Start exception: " + e->Message());
+            Log(L"Start exception");
             return false;
         }
     }
@@ -163,12 +162,8 @@ namespace HoloLensForCV
             // Calibration: derive fx,fy,cx,cy from the frame's ICameraIntrinsics mapping.
             // (ICameraIntrinsics exposes only MapImagePointToCameraUnitPlane/MapCameraSpaceToImagePoint,
             //  no direct focal length.) Pinhole: x=(u-cx)/fx, y=(v-cy)/fy; solved from two probes.
-            CameraIntrinsics^ intrinsics;
-            if (frame->SensorStreamingCameraIntrinsics != nullptr)
-                intrinsics = frame->SensorStreamingCameraIntrinsics;
-            else if (frame->CoreCameraIntrinsics != nullptr)
-                intrinsics = frame->CoreCameraIntrinsics;
-            else
+            CameraIntrinsics^ intrinsics = frame->SensorStreamingCameraIntrinsics;
+            if (intrinsics == nullptr)
             {
                 if (++_failedFrameCount <= 10) Log(L"No intrinsics on frame; skipping");
                 return false;
@@ -197,7 +192,7 @@ namespace HoloLensForCV
             // Coordinate system: FrameToOrigin (and CameraView/Projection transforms) preserved
             // in the header so the PC can place depth in the correct frame.
             std::vector<uint8_t> wire;
-            if (!EncodeFrame(frame->SoftwareBitmap, fx, fy, cx, cy, frame->FrameToOrigin, L"", wire))
+            if (!EncodeFrame(frame->SoftwareBitmap, fx, fy, cx, cy, frame->FrameToOrigin, wire))
                 return false;
 
             // Transmit to the Ubuntu receiver (StreamSocket -> pc/receiver_save.py).
@@ -222,14 +217,14 @@ namespace HoloLensForCV
         try
         {
             auto socket = ref new Windows::Networking::Sockets::StreamSocket();
-            auto host = Windows::Networking::HostName::HostNameFromDisplayName(_receiverHost.c_str());
+            auto host = ref new Windows::Networking::HostName(_receiverHost);
             uint16_t port = (_receiverPort == 0) ? 5555 : _receiverPort;
             concurrency::create_task([socket, host, port]()
             {
                 return socket->ConnectAsync(host, port);
             }).wait();
 
-            auto stream = socket->GetOutputStream();
+            auto stream = socket->OutputStream;
             auto writer = ref new Windows::Storage::Streams::DataWriter(stream);
             writer->WriteBytes(wire.data(), (uint32_t)wire.size());
             writer->StoreAsync().get();
@@ -237,7 +232,7 @@ namespace HoloLensForCV
 
             // Read the PC's JSON reply (saved/out/points or error) for diagnostics.
             try {
-                auto reader = ref new Windows::Storage::Streams::DataReader(socket->GetInputStream());
+                auto reader = ref new Windows::Storage::Streams::DataReader(socket->InputStream);
                 reader->InputStreamOptions = Windows::Storage::Streams::InputStreamOptions::ReadUntilBufferOverflow;
                 reader->LoadAsync(4096).get();
                 uint32_t n = reader->UnconsumedBufferLength;

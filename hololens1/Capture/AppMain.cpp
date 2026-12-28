@@ -323,7 +323,7 @@ namespace StreamerPV
         }
         catch (Platform::Exception^ e)
         {
-            OutputDebugStringA(e->Message.Data());
+            OutputDebugStringW(L"[AppMain] depth capture exception\n");
         }
     }
 }
