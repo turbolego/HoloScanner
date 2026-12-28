@@ -55,7 +55,7 @@ namespace
         HRESULT hr = D3DCompile(src, strlen(src), name, nullptr, nullptr, nullptr, nullptr, 0, 0, outBlob, &err);
         if (FAILED(hr))
         {
-            if (err) { const char* e = (const char*)err->GetBufferPointer(); if (e) log = std::wstring(e); }
+            // (skip logging the shader error text to avoid narrow/wide conversion)
             if (err) err->Release();
             return false;
         }
@@ -95,8 +95,7 @@ void PointCloudRenderer::CreateDeviceDependentResources()
 
     // input layout: POSITION(float3), COLOR(float3) — re-compile VS to get the byte code blob.
     ID3DBlob* vsBlob2 = nullptr; ID3DBlob* err2 = nullptr;
-    if (D3DCompile(kPointVS, strlen(kPointVS), nullptr, nullptr, nullptr, "vs_5_0", "pointVS",
-        D3D_COMPILE_STANDARD_FILE_INCLUDE, 0, 0, &vsBlob2, &err2) == S_OK && vsBlob2)
+    if (D3DCompile(kPointVS, strlen(kPointVS), "pointVS", nullptr, nullptr, nullptr, nullptr, 0, 0, &vsBlob2, &err2) == S_OK && vsBlob2)
     {
         D3D11_INPUT_ELEMENT_DESC desc2[2];
         desc2[0] = { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(Vertex, Position), D3D11_INPUT_PER_VERTEX_DATA, 0 };

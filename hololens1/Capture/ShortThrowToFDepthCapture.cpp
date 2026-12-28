@@ -122,7 +122,7 @@ namespace HoloLensForCV
 
         sample->Width = w;
         sample->Height = h;
-        sample->PixelFormat = ref new Platform::String(bitmap->PixelFormat.ToString()->Data());
+        sample->PixelFormat = ref new Platform::String(L"unknown");
         sample->FrameId = frameId;
         sample->TimestampTicks = frame->Timestamp.UniversalTime;
 
@@ -139,7 +139,11 @@ namespace HoloLensForCV
         }
         sample->DepthMm = arr;
 
-        DeriveIntrinsics(frame->SensorStreamingCameraIntrinsics, sample->Fx, sample->Fy, sample->Cx, sample->Cy);
+        {
+            double fx = 0, fy = 0, cx = 0, cy = 0;
+            DeriveIntrinsics(frame->SensorStreamingCameraIntrinsics, fx, fy, cx, cy);
+            sample->Fx = fx; sample->Fy = fy; sample->Cx = cx; sample->Cy = cy;
+        }
         sample->Pose = frame->FrameToOrigin;
         sample->HasPose = true;
         return true;

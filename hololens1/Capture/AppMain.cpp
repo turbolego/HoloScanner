@@ -108,9 +108,9 @@ void StreamerPV::AppMain::ProcessFrame(HoloLensForCV::CaptureFrame^ frame)
             if (maxM < 0 || z > maxM) maxM = z;
             // transform camera->origin via pose (FrameToOrigin), then to meters
             // (manual transform using the WinRT float4x4 members; avoids DirectX type mismatch)
-            double wx = pose.m11*X + pose.m12*Y + pose.m13*Z + pose.m14;
-            double wy = pose.m21*X + pose.m22*Y + pose.m23*Z + pose.m24;
-            double wz = pose.m31*X + pose.m32*Y + pose.m33*Z + pose.m34;
+            double wx = pose.m11*X + pose.m12*Y + pose.m13*z + pose.m14;
+            double wy = pose.m21*X + pose.m22*Y + pose.m23*z + pose.m24;
+            double wz = pose.m31*X + pose.m32*Y + pose.m33*z + pose.m34;
             pts.push_back(DirectX::XMFLOAT3((float)wx, (float)wy, (float)wz));
         }
     }
