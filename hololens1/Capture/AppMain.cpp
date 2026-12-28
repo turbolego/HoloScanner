@@ -260,34 +260,59 @@ void StreamerPV::AppMain::SaveLatest()
     poseTxt += std::to_wstring(p.m31)+L" "+std::to_wstring(p.m32)+L" "+std::to_wstring(p.m33)+L" "+std::to_wstring(p.m34)+L"\n";
     poseTxt += std::to_wstring(p.m41)+L" "+std::to_wstring(p.m42)+L" "+std::to_wstring(p.m43)+L" "+std::to_wstring(p.m44)+L"\n";
 
-    auto jsonBytes = ref new Platform::Array<uint8_t>((unsigned int)(json.size() * 2));
-    for (size_t i = 0; i < json.size(); ++i) { jsonBytes[i*2]=(uint8_t)(json[i] & 0xFF); jsonBytes[i*2+1]=(uint8_t)((json[i]>>8)&0xFF); }
-    auto poseBytes = ref new Platform::Array<uint8_t>((unsigned int)(poseTxt.size() * 2));
-    for (size_t i = 0; i < poseTxt.size(); ++i) { poseBytes[i*2]=(uint8_t)(poseTxt[i] & 0xFF); poseBytes[i*2+1]=(uint8_t)((poseTxt[i]>>8)&0xFF); }
-
-    // staged write: logs + counts; the actual disk write is M1b
-    auto writeFile = [folder](std::wstring name, Platform::Array<uint8_t>^ bytes) -> concurrency::task<void>
+    // json/poseTxt are pure ASCII -> encode as UTF-8 (1 byte/char); depth stays raw uint16 LE mm
+    auto asciiBytes = [](const std::wstring& s) -> Platform::Array<uint8_t>^
     {
-        return concurrency::create_task([folder, name, bytes]() -> void
-        {
-            OutputDebugStringW((L"[Save] staged " + name + L" (" + std::to_wstring(bytes->Length) + L" bytes); disk write M1b\n").c_str());
-        });
+        auto b = ref new Platform::Array<uint8_t>((unsigned int)s.size());
+        for (size_t k = 0; k < s.size(); ++k) b[k] = (uint8_t)(s[k] & 0xFF);
+        return b;
+    };
+
+    // IBuffer from a byte array (needed by FileIO.WriteBufferAsync for the binary depth)
+    auto makeBuffer = [](Platform::Array<uint8_t>^ bytes) -> Windows::Storage::Streams::IBuffer^
+    {
+        auto buf = ref new Windows::Storage::Streams::Buffer(bytes->Length);
+        auto access = reinterpret_cast<Windows::Storage::Streams::IBufferByteAccess^>(buf);
+        unsigned char* ptr = nullptr;
+        access->Buffer(&ptr);
+        for (unsigned int k = 0; k < bytes->Length; ++k) ptr[k] = bytes->Data[k];
+        access->Release();
+        return buf;
+    };
+
+    // real disk write: create/replace the file, then write its bytes; returns a task
+    auto writeBinary = [folder, makeBuffer](std::wstring name, Platform::Array<uint8_t>^ bytes) -> concurrency::task<void>
+    {
+        return AwaitOp(folder->CreateFileAsync(name, Windows::Storage::CreationCollisionOption::ReplaceExisting))
+            .then([makeBuffer, bytes](Windows::Storage::StorageFile^ file) -> concurrency::task<void>
+            {
+                auto buffer = makeBuffer(bytes);
+                return AwaitOp(Windows::Storage::FileIO::WriteBufferAsync(file, buffer)).then([] (unsigned int) { });
+            });
     };
 
     try
     {
-        writeFile(base + L"_depth.bin", depthBytes)
-            .then([writeFile, base, jsonBytes]() -> concurrency::task<void> { return writeFile(base + L"_intrinsics.json", jsonBytes); })
-            .then([writeFile, base, poseBytes]() -> concurrency::task<void> { return writeFile(base + L"_pose.txt", poseBytes); })
-            .then([] {});
+        writeBinary(base + L"_depth.bin", depthBytes)
+            .then([writeBinary, asciiBytes, base, json]() -> concurrency::task<void>
+            {
+                return writeBinary(base + L"_intrinsics.json", asciiBytes(json));
+            })
+            .then([writeBinary, asciiBytes, base, poseTxt]() -> concurrency::task<void>
+            {
+                return writeBinary(base + L"_pose.txt", asciiBytes(poseTxt));
+            })
+            .then([base]() -> void
+            {
+                Log(L"[Save] wrote " + base + L"_* to ms-appdata:///local/ (depth.bin raw uint16-LE mm, intrinsics.json/pose.txt UTF-8)");
+            });
         _saveCount++;
-        Log(L"[Save] staged " + base + L"_* (depth.bin, intrinsics.json, pose.txt); disk write M1b; count=" + std::to_wstring(_saveCount));
+        Log(L"[Save] disk write queued: " + base + L"_* count=" + std::to_wstring(_saveCount));
     }
     catch (Platform::Exception^)
     {
         Log(L"[Save] exception");
     }
-}
 
 bool StreamerPV::AppMain::ToggleLongFromPointer(Windows::UI::Input::Spatial::SpatialInteractionSourceState^ pointerState)
 {
