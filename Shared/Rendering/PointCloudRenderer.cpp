@@ -3,7 +3,7 @@
 // render target + viewport set per camera by AppMainBase. Runtime shaders; pass-through GS when
 // VPRT is unavailable. UNTESTED on device — build/triage in CI.
 #include "pch.h"
-#include "PointCloudRenderer.h"
+#include "Rendering/PointCloudRenderer.h"
 
 #include <d3dcompiler.h>
 #include <cstring>

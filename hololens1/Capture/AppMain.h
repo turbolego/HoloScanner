@@ -8,6 +8,7 @@
 //*********************************************************
 #pragma once
 #include "ShortThrowToFDepthCapture.h"
+#include "Rendering/PointCloudRenderer.h"
 #include <vector>
 
 namespace StreamerPV
@@ -41,7 +42,7 @@ namespace StreamerPV
 
     private:
         void StartDepthCapture();
-        void ProcessFrame(CaptureFrame^ frame);      // compute min/max + point cloud + depth image
+        void ProcessFrame(HoloLensForCV::CaptureFrame^ frame);   // compute min/max + point cloud + depth image
         void RenderDepthImage();
         void UpdateHud();
         void SaveLatest();                            // air tap: save raw depth/IR/intrinsics/pose to LocalFolder

@@ -22,10 +22,11 @@ namespace HoloLensForCV
     {
         try
         {
-            auto osv = Windows::System::Profile::AnalyticsInfo::CurrentDiagnostic->OperatingSystemVersion;
+            auto osv = Windows::System::Profile::AnalyticsInfo::OperatingSystemVersion;
             LastOsBuild = ref new Platform::String(osv.Description->Data());
-            std::wstring msg = L"OS build: " + LastOsBuild->Data() +
-                L" (major=" + std::to_wstring(osv.Version.Major) +
+            std::wstring msg = L"OS build: ";
+            msg += LastOsBuild->Data();
+            msg += L" (major=" + std::to_wstring(osv.Version.Major) +
                 L" minor=" + std::to_wstring(osv.Version.Minor) +
                 L" build=" + std::to_wstring(osv.Version.Build) + L")";
             Log(msg);
