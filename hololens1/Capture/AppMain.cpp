@@ -280,13 +280,10 @@ void StreamerPV::AppMain::SaveLatest()
                 auto poseBytes = ref new Platform::Array<uint8_t>((unsigned int)(poseTxt.size() * 2));
                 for (size_t i = 0; i < poseTxt.size(); ++i) { poseBytes[i*2]=(uint8_t)(poseTxt[i] & 0xFF); poseBytes[i*2+1]=(uint8_t)((poseTxt[i]>>8)&0xFF); }
 
-                writeFile(folder, depthName, depthBytes).then([writeFile, folder, jsonName, jsonBytes, poseName, poseBytes]()
-                {
-                    return writeFile(folder, jsonName, jsonBytes);
-                }).then([writeFile, folder, poseName, poseBytes]()
-                {
-                    return writeFile(folder, poseName, poseBytes);
-                }).then([] {});
+                writeFile(base + L"_depth.bin", depthBytes)
+                    .then([writeFile, base, jsonBytes]() { return writeFile(base + L"_intrinsics.json", jsonBytes); })
+                    .then([writeFile, base, poseBytes]() { return writeFile(base + L"_pose.txt", poseBytes); })
+                    .then([] {});
             }
             catch (Platform::Exception^)
             {
