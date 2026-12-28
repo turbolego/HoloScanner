@@ -300,7 +300,10 @@ void StreamerPV::AppMain::SaveLatest()
             .then([makeBuffer, bytes](Windows::Storage::StorageFile^ file) -> concurrency::task<void>
             {
                 auto buffer = makeBuffer(bytes);
-                return AwaitAction<int>(Windows::Storage::FileIO::WriteBufferAsync(file, buffer)).then([] (int) { });
+                concurrency::create_task([file, buffer]() -> void {
+                    Windows::Storage::FileIO::WriteBufferAsync(file, buffer);
+                });
+                return concurrency::task_from_result();
             });
     };
 
