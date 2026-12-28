@@ -177,10 +177,10 @@ namespace HoloLensForCV
                     intrinsics->MapImagePointToCameraUnitPlane(uv1, &xy1) &&
                     (xy1.X != xy0.X) && (xy1.Y != xy0.Y))
                 {
-                    fx = (intrinsics->ImageWidth - 1) / (xy1.X - xy0.X);
-                    fy = (intrinsics->ImageHeight - 1) / (xy1.Y - xy0.Y);
-                    cx = -fx * xy0.X;
-                    cy = -fy * xy0.Y;
+                    fx = (double)(intrinsics->ImageWidth - 1) / (double)(xy1.X - xy0.X);
+                    fy = (double)(intrinsics->ImageHeight - 1) / (double)(xy1.Y - xy0.Y);
+                    cx = -fx * (double)xy0.X;
+                    cy = -fy * (double)xy0.Y;
                 }
                 else
                 {
@@ -224,26 +224,11 @@ namespace HoloLensForCV
                 return socket->ConnectAsync(host, port);
             }).wait();
 
-            auto stream = socket->OutputStream;
-            auto writer = ref new Windows::Storage::Streams::DataWriter(stream);
-            writer->WriteBytes(wire.data(), (uint32_t)wire.size());
+            auto writer = ref new Windows::Storage::Streams::DataWriter(socket->OutputStream);
+            writer->WriteBytes(ref new Platform::Array<uint8_t>(wire.data(), (uint32_t)wire.size()));
             writer->StoreAsync().get();
             writer->FlushAsync().get();
-
-            // Read the PC's JSON reply (saved/out/points or error) for diagnostics.
-            try {
-                auto reader = ref new Windows::Storage::Streams::DataReader(socket->InputStream);
-                reader->InputStreamOptions = Windows::Storage::Streams::InputStreamOptions::ReadUntilBufferOverflow;
-                reader->LoadAsync(4096).get();
-                uint32_t n = reader->UnconsumedBufferLength;
-                if (n > 0) {
-                    auto bytes = ref new Platform::Array<uint8_t>(n);
-                    reader->ReadBytes(bytes);
-                    Log(L"PC reply: " + ref new Platform::String(reinterpret_cast<const char*>(bytes->Data), n));
-                }
-            } catch (...) {}
-
-            socket->Close();
+            writer->DetachStream();
             return true;
         }
         catch (Platform::Exception^ e)
