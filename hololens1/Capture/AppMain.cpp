@@ -207,6 +207,22 @@ void StreamerPV::AppMain::WriteLogFile(const std::wstring& line)
     catch (...) {}
 }
 
+
+// Bridge a WinRT IAsyncOperation to a concurrency::task (pplawait/C++/CX bridging).
+template <typename T>
+concurrency::task<T> AwaitOp(Windows::Foundation::IAsyncOperation<T> op)
+{
+    concurrency::task_completion_source<T> tcs;
+    op.Completed([tcs](Windows::Foundation::IAsyncOperation<T> operation, Windows::Foundation::AsyncStatus status)
+    {
+        if (status == Windows::Foundation::AsyncStatus::Completed)
+            tcs.SetResult(operation.GetResults());
+        else
+            tcs.SetException(ref new Platform::Exception(L"WinRT async did not complete successfully"));
+    });
+    return tcs.Task();
+}
+
 void StreamerPV::AppMain::SaveLatest()
 {
     if (_depthCapture == nullptr) return;
@@ -252,15 +268,22 @@ void StreamerPV::AppMain::SaveLatest()
     // helper captures the folder; takes (name, bytes)
     auto writeFile = [folder](std::wstring name, Platform::Array<uint8_t>^ bytes) -> concurrency::task<void>
     {
-        return concurrency::create_task([folder, name, bytes]() -> void
-        {
-            std::wstring path = std::wstring(folder->Path->Data()) + L"\\" + name;
-            HANDLE h = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-            if (h == INVALID_HANDLE_VALUE) return;
-            DWORD written = 0;
-            WriteFile(h, bytes->Data, (DWORD)bytes->Length, &written, nullptr);
-            CloseHandle(h);
-        });
+        return AwaitOp(folder->CreateFileAsync(ref new Platform::String(name.c_str()), Windows::Storage::CreationCollisionOption::ReplaceExisting))
+            .then([bytes](concurrency::task<Windows::Storage::StorageFile^> ft) -> concurrency::task<void>
+            {
+                return AwaitOp(ft.get()->OpenAsync(Windows::Storage::FileAccessMode::Write))
+                    .then([bytes](concurrency::task<Windows::Storage::Streams::IRandomAccessStream^> st) -> concurrency::task<void>
+                    {
+                        auto stream = st.get();
+                        auto writer = ref new Windows::Storage::Streams::DataWriter(stream);
+                        writer->WriteBytes(bytes);
+                        return AwaitOp(writer->StoreAsync())
+                            .then([writer, stream](concurrency::task<unsigned int>) -> concurrency::task<void>
+                            {
+                                return AwaitOp(writer->FlushAsync()).then([]() {});
+                            });
+                    });
+            });
     };
 
     writeFile(base + L"_depth.bin", depthBytes)
