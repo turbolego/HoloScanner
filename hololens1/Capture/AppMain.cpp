@@ -321,9 +321,9 @@ namespace StreamerPV
                 OutputDebugStringW(L"[AppMain] ShortThrowToFDepth Start() returned false (no depth sensor?)\n");
             }
         }
-        catch (const exception^ e)
+        catch (Platform::Exception^ e)
         {
-            OutputDebugStringW((L"[AppMain] depth capture exception: " + e->Message() + L"\n").c_str());
+            OutputDebugStringA(e->Message().Data());
         }
     }
 }

@@ -50,7 +50,7 @@ namespace HoloLensForCV
             // ToF depth SoftwareBitmap is 16-bit (millimetres). Copy the raw buffer.
             // (The exact pixel format is set when the sensor frame is created; we assume
             //  the Research Mode ToF depth bitmap is 16-bit little-endian millimetres.)
-            auto access = bitmap->LockBuffer(BitmapBufferAccessMode::Read);
+            auto access = bitmap->LockBuffer(Windows::Graphics::Imaging::BitmapBufferAccessMode::Read);
             auto* descriptor = access->CreateDescriptor();
             uint32_t stride = 0;
             auto* buffer = descriptor->GetBuffer(&stride);
@@ -71,14 +71,14 @@ namespace HoloLensForCV
                 "\"sensor\":\"ShortThrowToFDepth\"}",
                 w, h,
                 fx, fy, cx, cy,
-                frameToOrigin.M11, frameToOrigin.M12, frameToOrigin.M13, frameToOrigin.M14,
-                frameToOrigin.M21, frameToOrigin.M22, frameToOrigin.M23, frameToOrigin.M24,
-                frameToOrigin.M31, frameToOrigin.M32, frameToOrigin.M33, frameToOrigin.M34,
-                frameToOrigin.M41, frameToOrigin.M42, frameToOrigin.M43, frameToOrigin.M44,
-                frameToOrigin.M11, frameToOrigin.M12, frameToOrigin.M13, frameToOrigin.M14,
-                frameToOrigin.M21, frameToOrigin.M22, frameToOrigin.M23, frameToOrigin.M24,
-                frameToOrigin.M31, frameToOrigin.M32, frameToOrigin.M33, frameToOrigin.M34,
-                frameToOrigin.M41, frameToOrigin.M42, frameToOrigin.M43, frameToOrigin.M44);
+                frameToOrigin.m11, frameToOrigin.m12, frameToOrigin.m13, frameToOrigin.m14,
+                frameToOrigin.m21, frameToOrigin.m22, frameToOrigin.m23, frameToOrigin.m24,
+                frameToOrigin.m31, frameToOrigin.m32, frameToOrigin.m33, frameToOrigin.m34,
+                frameToOrigin.m41, frameToOrigin.m42, frameToOrigin.m43, frameToOrigin.m44,
+                frameToOrigin.m11, frameToOrigin.m12, frameToOrigin.m13, frameToOrigin.m14,
+                frameToOrigin.m21, frameToOrigin.m22, frameToOrigin.m23, frameToOrigin.m24,
+                frameToOrigin.m31, frameToOrigin.m32, frameToOrigin.m33, frameToOrigin.m34,
+                frameToOrigin.m41, frameToOrigin.m42, frameToOrigin.m43, frameToOrigin.m44);
             std::string header(hdr);
             size_t hdrLen = header.size();
             // Protocol (matches stream_receiver.send_frame / receiver_save.py): 4-byte BE
