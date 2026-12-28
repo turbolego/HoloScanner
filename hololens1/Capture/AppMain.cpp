@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 #include <pplawait.h>
+#include <ppltasks.h>
 #include <windows.h>
 #include <fileapi.h>
 //*********************************************************
