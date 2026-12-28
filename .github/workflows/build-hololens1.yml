@@ -37,12 +37,13 @@ jobs:
           if (-not (Test-Path $installer)) { $installer = Join-Path $installerDir "vs\_installer.exe" }
           if (-not (Test-Path $installer)) { Write-Error "VS installer not found in $installerDir"; exit 1 }
           Write-Output "Installer: $installer"
-          # Windows 10 SDK 17134 (the SDK the StreamerPV manifest/target pins) and the
+          # Windows 10 SDK 19041 (the SDK available on the runner; the app manifest
+          # targets 14393/Holographic so the package stays HoloLens 1 compatible) and the
           # UWP MSBuild targets needed for C++/CX AppContainer packaging. The C++ compiler
-          # (v143) ships with the windows-2022 image; we target the 17134 SDK.
+          # (v143) ships with the windows-2022 image.
           & $installer modify `
             --installPath "$vsPath" `
-            --add Microsoft.VisualStudio.Component.Windows10SDK.17134 `
+            --add Microsoft.VisualStudio.Component.Windows10SDK.19041 `
             --add Microsoft.VisualStudio.ComponentGroup.UWP.MSBuild `
             --quiet --norestart --force
           if ($LASTEXITCODE -notin @(0, 3010)) { Write-Error "VS modify failed: $LASTEXITCODE"; exit $LASTEXITCODE }
@@ -82,7 +83,7 @@ jobs:
             /p:Configuration=Release `
             /p:Platform=Win32 `
             /p:PlatformToolset=v143 `
-            /p:WindowsTargetPlatformVersion=10.0.17134.0 `
+            /p:WindowsTargetPlatformVersion=10.0.19041.0 `
             /p:SolutionDir="$env:GITHUB_WORKSPACE\" `
             /p:AppxBundle=Never `
             /p:UapAppxPackageBuildMode=StoreUpload `
