@@ -93,7 +93,8 @@ void StreamerPV::AppMain::ProcessFrame(HoloLensForCV::CaptureFrame^ frame)
 
     size_t step = 1;
     // downsample if very large (perf/memory): aim for <= ~120k points
-    if ((size_t)w * h > 120000) step = (size_t)std::max(1, (int)std::sqrt((double)(w * h) / 120000.0));
+    if ((size_t)w * h > 120000) step = (size_t)((w * h) / 120000);
+    if (step < 1) step = 1;
 
 
     for (int y = 0; y < h; y += (int)step)
@@ -248,25 +249,33 @@ void StreamerPV::AppMain::SaveLatest()
     // helper captures the folder; takes (name, bytes)
     auto writeFile = [folder](Platform::String^ name, Platform::Array<uint8_t>^ bytes) -> concurrency::task<void>
     {
-        return concurrency::create_task([folder, name, bytes]() { return folder->CreateFileAsync(name, Windows::Storage::CreationCollisionOption::ReplaceExisting); })
-            .then([](concurrency::task<Windows::Storage::StorageFile^> fileTask) { return concurrency::create_task(fileTask.get()->OpenAsync(Windows::Storage::FileAccessMode::Write)); })
-            .then([bytes](concurrency::task<Windows::Storage::Streams::IRandomAccessStream^> t2) {
-                auto stream = t2.get();
-                auto writer = ref new Windows::Storage::Streams::DataWriter(stream);
-                return concurrency::create_task([writer, stream, bytes]() {
+        auto t = concurrency::create_task([folder, name, bytes]() -> concurrency::task<Windows::Storage::StorageFile^>
+        {
+            return folder->CreateFileAsync(name, Windows::Storage::CreationCollisionOption::ReplaceExisting);
+        });
+        t = t.then([bytes](concurrency::task<Windows::Storage::StorageFile^> ft) -> concurrency::task<void>
+        {
+            return concurrency::create_task(ft.get()->OpenAsync(Windows::Storage::FileAccessMode::Write))
+                .then([bytes](concurrency::task<Windows::Storage::Streams::IRandomAccessStream^> st) -> concurrency::task<void>
+                {
+                    auto stream = st.get();
+                    auto writer = ref new Windows::Storage::Streams::DataWriter(stream);
                     writer->WriteBytes(bytes);
-                    return concurrency::create_task([writer, stream]() { return writer->StoreAsync(); })
-                        .then([writer, stream]() { return writer->FlushAsync(); });
+                    return concurrency::create_task(writer->StoreAsync())
+                        .then([writer, stream](concurrency::task<unsigned int>) -> concurrency::task<void>
+                        {
+                            return concurrency::create_task(writer->FlushAsync()).then([]() {});
+                        });
                 });
-            });
+        });
+        return t;
     };
 
-    try
-    {
-        writeFile(base + L"_depth.bin", depthBytes)
-            .then([writeFile, base, jsonBytes]() { return writeFile(base + L"_intrinsics.json", jsonBytes); })
-            .then([writeFile, base, poseBytes]() { return writeFile(base + L"_pose.txt", poseBytes); })
-            .then([] {});
+    writeFile(base + L"_depth.bin", depthBytes)
+        .then([writeFile, base, jsonBytes]() -> concurrency::task<void> { return writeFile(base + L"_intrinsics.json", jsonBytes); })
+        .then([writeFile, base, poseBytes]() -> concurrency::task<void> { return writeFile(base + L"_pose.txt", poseBytes); })
+        .then([] {});
+
         _saveCount++;
         Log(L"[Save] writing " + base + L"_* to LocalFolder (depth.bin, intrinsics.json, pose.txt); count=" + std::to_wstring(_saveCount));
     }
