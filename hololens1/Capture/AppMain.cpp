@@ -93,7 +93,7 @@ void StreamerPV::AppMain::ProcessFrame(HoloLensForCV::CaptureFrame^ frame)
     // downsample if very large (perf/memory): aim for <= ~120k points
     if ((size_t)w * h > 120000) step = (size_t)std::max(1, (int)std::sqrt((double)(w * h) / 120000.0));
 
-    const float* depth = reinterpret_cast<const float*>(nullptr); // unused
+
     for (int y = 0; y < h; y += (int)step)
     {
         for (int x = 0; x < w; x += (int)step)
@@ -244,7 +244,7 @@ void StreamerPV::AppMain::SaveLatest()
     for (size_t i = 0; i < poseTxt.size(); ++i) { poseBytes[i*2]=(uint8_t)(poseTxt[i] & 0xFF); poseBytes[i*2+1]=(uint8_t)((poseTxt[i]>>8)&0xFF); }
 
     // helper captures the folder; takes (name, bytes)
-    auto writeFile = [folder](Platform::String name, Platform::Array<uint8_t>^ bytes) -> concurrency::task<void>
+    auto writeFile = [folder](Platform::String^ name, Platform::Array<uint8_t>^ bytes) -> concurrency::task<void>
     {
         return concurrency::create_task([folder, name, bytes]() { return folder->CreateFileAsync(name, Windows::Storage::CreationCollisionOption::ReplaceExisting); })
             .then([bytes](concurrency::task<Windows::Storage::StorageFile^> t) { return t.get()->OpenAsync(Windows::Storage::FileAccessMode::Write); })
