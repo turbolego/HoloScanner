@@ -52,10 +52,10 @@ namespace
         ID3DBlob** outBlob, std::wstring& log)
     {
         ID3DBlob* err = nullptr;
-        HRESULT hr = D3DCompile(src, strlen(src), name, nullptr, 0, nullptr, 0, shim, outBlob, &err);
+        HRESULT hr = D3DCompile(src, strlen(src), name, nullptr, 0, nullptr, 0, shim, outBlob, &err, nullptr);
         if (FAILED(hr))
         {
-            if (err) { const char* e = (const char*)err->GetBufferPointer(); log = e; }
+            if (err) { const char* e = (const char*)err->GetBufferPointer(); if (e) log = std::wstring(e); }
             if (err) err->Release();
             return false;
         }
@@ -152,7 +152,7 @@ void PointCloudRenderer::Update(const std::vector<DirectX::XMFLOAT3>& points, co
         dst[i].Position = points[i];
         dst[i].Color = _color;
     }
-    context->Unmap(_pointBuffer.Get(), 0, nullptr);
+    context->Unmap(_pointBuffer.Get(), 0);
 }
 
 void PointCloudRenderer::Render()
@@ -167,7 +167,7 @@ void PointCloudRenderer::Render()
     if (SUCCEEDED(context->Map(_modelConstantBuffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mmap)))
     {
         memcpy(mmap.pData, &_model, sizeof(XMFLOAT4X4));
-        context->Unmap(_modelConstantBuffer.Get(), 0, nullptr);
+        context->Unmap(_modelConstantBuffer.Get(), 0);
     }
 
     // shader: prefer GS path; if we later add VPRT we could use _vsNoGs. Use GS (works on RS1).

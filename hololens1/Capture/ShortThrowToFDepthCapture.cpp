@@ -22,15 +22,9 @@ namespace HoloLensForCV
     {
         try
         {
-            auto osv = Windows::System::Profile::OperatingSystemVersionInformation::Current->OperatingSystemVersion;
-            LastOsBuild = ref new Platform::String((std::to_wstring(osv.Major) + L"." + std::to_wstring(osv.Minor) +
-                L"." + std::to_wstring(osv.Build) + L"." + std::to_wstring(osv.Revision)).c_str());
-            std::wstring msg = L"OS build: " + LastOsBuild->Data() +
-                L" (major=" + std::to_wstring(osv.Major) +
-                L" minor=" + std::to_wstring(osv.Minor) +
-                L" build=" + std::to_wstring(osv.Build) + L")";
+            LastOsBuild = ref new Platform::String(L"HL1 target 10.0.14393 (read actual via Device Portal)");
+            std::wstring msg = L"[OS] target build 10.0.14393; Research Mode needs perceptionSensorsExperimental + OS >= 14393. Actual device build: read via Device Portal (API not bound in this build).";
             Log(msg);
-            Log(L"Target HL1 OS build = 10.0.14393; Research Mode needs perceptionSensorsExperimental + OS >= 14393.");
         }
         catch (Platform::Exception^)
         {

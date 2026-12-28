@@ -73,7 +73,7 @@ void StreamerPV::AppMain::StartDepthCapture()
     }
 }
 
-void StreamerPV::AppMain::ProcessFrame(CaptureFrame^ frame)
+void StreamerPV::AppMain::ProcessFrame(HoloLensForCV::CaptureFrame^ frame)
 {
     if (frame == nullptr || frame->Short == nullptr || frame->Short->DepthMm == nullptr) return;
 
