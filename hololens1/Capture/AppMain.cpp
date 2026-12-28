@@ -224,6 +224,19 @@ concurrency::task<T> AwaitOp(Windows::Foundation::IAsyncOperation<T>^ op)
     return tcs.Task();
 }
 
+concurrency::task<void> AwaitAction(Windows::Foundation::IAsyncAction^ op)
+{
+    concurrency::task_completion_source<void> tcs;
+    op.Completed([tcs](Windows::Foundation::IAsyncAction^ operation, Windows::Foundation::AsyncStatus status)
+    {
+        if (status == Windows::Foundation::AsyncStatus::Completed)
+            tcs.SetResult();
+        else
+            tcs.SetException(ref new Platform::Exception(L"WinRT async action did not complete successfully"));
+    });
+    return tcs.Task();
+}
+
 void StreamerPV::AppMain::SaveLatest()
 {
     if (_depthCapture == nullptr) return;
@@ -286,8 +299,7 @@ void StreamerPV::AppMain::SaveLatest()
             .then([makeBuffer, bytes](Windows::Storage::StorageFile^ file) -> concurrency::task<void>
             {
                 auto buffer = makeBuffer(bytes);
-                Windows::Foundation::IAsyncOperation<unsigned int>^ wop = Windows::Storage::FileIO::WriteBufferAsync(file, buffer);
-                return AwaitOp(wop).then([] (unsigned int) { });
+                return AwaitAction(Windows::Storage::FileIO::WriteBufferAsync(file, buffer));
             });
     };
 
