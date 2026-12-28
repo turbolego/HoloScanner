@@ -51,6 +51,7 @@ namespace
     bool CompileBlob(ID3D11Device* device, const char* src, const char* shim, const char* name,
         ID3DBlob** outBlob, std::wstring& log)
     {
+        (void)log;
         ID3DBlob* err = nullptr;
         HRESULT hr = D3DCompile(src, strlen(src), name, nullptr, nullptr, nullptr, nullptr, 0, 0, outBlob, &err);
         if (FAILED(hr))

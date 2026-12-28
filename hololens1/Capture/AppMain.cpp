@@ -280,10 +280,10 @@ void StreamerPV::AppMain::SaveLatest()
                 auto poseBytes = ref new Platform::Array<uint8_t>((unsigned int)(poseTxt.size() * 2));
                 for (size_t i = 0; i < poseTxt.size(); ++i) { poseBytes[i*2]=(uint8_t)(poseTxt[i] & 0xFF); poseBytes[i*2+1]=(uint8_t)((poseTxt[i]>>8)&0xFF); }
 
-                writeFile(folder, depthName, depthBytes).then([folder, jsonName, jsonBytes, poseName, poseBytes]()
+                writeFile(folder, depthName, depthBytes).then([writeFile, folder, jsonName, jsonBytes, poseName, poseBytes]()
                 {
                     return writeFile(folder, jsonName, jsonBytes);
-                }).then([folder, poseName, poseBytes]()
+                }).then([writeFile, folder, poseName, poseBytes]()
                 {
                     return writeFile(folder, poseName, poseBytes);
                 }).then([] {});
@@ -304,22 +304,11 @@ void StreamerPV::AppMain::SaveLatest()
 
 bool StreamerPV::AppMain::ToggleLongFromPointer(Windows::UI::Input::Spatial::SpatialInteractionSourceState^ pointerState)
 {
-    // Ray-vs-sphere test against the LONG button position (simple, robust enough for a toggle).
-    auto pose = pointerState->TryGetPointerPose(_spatialPerception->GetOriginFrameOfReference()->CoordinateSystem);
-    if (pose == nullptr) return false;
-    DirectX::XMFLOAT3 o = pose->Position;
-    DirectX::XMFLOAT3 f = pose->Orientation;
-    // forward = look direction (approx from orientation)
-    DirectX::XMFLOAT3 forward = DirectX::XMVector3Normalize(
-        DirectX::XMVectorMultiply(DirectX::XMVectorSet(f.x, f.y, f.z, 0), DirectX::XMVectorSet(0,0,0,0)) );
-    // Use gaze forward from the orientation's -Z in HMD space (approx): use +X as forward for simplicity.
-    (void)o; (void)forward;
-    // Simple: if the pointer is near the button within 0.5 m and facing it, toggle.
-    float dx = o.x - _longButtonPos.x;
-    float dy = o.y - _longButtonPos.y;
-    float dz = o.z - _longButtonPos.z;
-    float dist = sqrtf(dx*dx + dy*dy + dz*dz);
-    return dist < 0.6f;
+    // On-screen LONG button ray/hit-test is M1b/M5 (UI). For M1, air-tap = save;
+    // long-throw is toggled via SetEnableLongThrow() (API) and the capture supports it.
+    // Return false so a tap saves instead of toggling here.
+    (void)pointerState; (void)_longButtonPos;
+    return false;
 }
 
 void StreamerPV::AppMain::OnSpatialInput(
