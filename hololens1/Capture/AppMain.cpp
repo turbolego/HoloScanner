@@ -316,6 +316,7 @@ void StreamerPV::AppMain::SaveLatest()
     {
         Log(L"[Save] exception");
     }
+}
 
 bool StreamerPV::AppMain::ToggleLongFromPointer(Windows::UI::Input::Spatial::SpatialInteractionSourceState^ pointerState)
 {
