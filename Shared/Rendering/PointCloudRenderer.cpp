@@ -52,8 +52,7 @@ namespace
         ID3DBlob** outBlob, std::wstring& log)
     {
         ID3DBlob* err = nullptr;
-        HRESULT hr = D3DCompile(src, strlen(src), nullptr, nullptr, nullptr, shim, name,
-            D3D_COMPILE_STANDARD_FILE_INCLUDE, 0, 0, outBlob, &err);
+        HRESULT hr = D3DCompile(src, strlen(src), name, nullptr, 0, nullptr, 0, shim, outBlob, &err);
         if (FAILED(hr))
         {
             if (err) { const char* e = (const char*)err->GetBufferPointer(); log = e; }

@@ -24,11 +24,10 @@ namespace
 {
     std::wstring NowStamp()
     {
-        using namespace Windows::Foundation;
-        auto t = DateTime::Now();
-        // coarse local timestamp string
+        auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::system_clock::now().time_since_epoch()).count();
         wchar_t buf[64];
-        swprintf_s(buf, L"%llu", (unsigned long long)t.UniversalTime);
+        swprintf_s(buf, L"%lld", (long long)ms);
         return buf;
     }
 }
@@ -59,9 +58,14 @@ void StreamerPV::AppMain::StartDepthCapture()
     {
         _depthCapture = ref new HoloLensForCV::ShortThrowToFDepthCapture(_spatialPerception);
         _depthCapture->Start(_enableLongThrow);
-        Log(L"[Start] ShortThrowToFDepth capture started (OS build: " + _depthCapture->LastOsBuild->Data() + L")");
-        Log(L"[Start] ResearchModeStarted=" + (_depthCapture->ResearchModeStarted ? L"true" : L"false") +
-            L" (Research Mode needs perceptionSensorsExperimental + OS build >= 10.0.14393)");
+        std::wstring m1 = L"[Start] ShortThrowToFDepth capture started (OS build: ";
+        m1 += _depthCapture->LastOsBuild->Data();
+        m1 += L")";
+        Log(m1);
+        std::wstring m2 = L"[Start] ResearchModeStarted=";
+        m2 += (_depthCapture->ResearchModeStarted ? L"true" : L"false");
+        m2 += L" (Research Mode needs perceptionSensorsExperimental + OS build >= 10.0.14393)";
+        Log(m2);
     }
     catch (Platform::Exception^)
     {
