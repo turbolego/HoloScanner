@@ -5,6 +5,9 @@ name: Build HoloScanner HoloLens 1 (UWP x86)
 # uploads the .appxupload/.appx + framework dependencies + install scripts.
 # The Windows 10 VM does NOT build — it only downloads/installs/runs this package.
 # No secrets are required: a fresh self-signed cert is generated per run.
+#
+# Toolchain: the intended HoloLens 1 config — VS v141 toolset + Windows SDK 17134
+# (the SDK the StreamerPV manifest/targets pin). These are installed on the runner.
 
 on:
   push:
@@ -25,7 +28,7 @@ jobs:
       - name: Setup MSBuild
         uses: microsoft/setup-msbuild@v2
 
-      - name: Install Windows SDK 17134 + UWP MSBuild targets (C++ UWP toolchain)
+      - name: Install v141 toolset + UWP v141 + Windows SDK 17134 (intended HL1 toolchain)
         shell: powershell
         run: |
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
@@ -37,16 +40,21 @@ jobs:
           if (-not (Test-Path $installer)) { $installer = Join-Path $installerDir "vs\_installer.exe" }
           if (-not (Test-Path $installer)) { Write-Error "VS installer not found in $installerDir"; exit 1 }
           Write-Output "Installer: $installer"
-          # Windows 10 SDK 19041 (the SDK available on the runner; the app manifest
-          # targets 14393/Holographic so the package stays HoloLens 1 compatible) and the
-          # UWP MSBuild targets needed for C++/CX AppContainer packaging. The C++ compiler
-          # (v143) ships with the windows-2022 image.
+          # v141 C++ toolset + UWP v141 targets + UWP MSBuild targets
           & $installer modify `
             --installPath "$vsPath" `
-            --add Microsoft.VisualStudio.Component.Windows10SDK.19041 `
+            --add Microsoft.VisualStudio.Component.VC.v141.x86.x64 `
+            --add Microsoft.VisualStudio.ComponentGroup.UWP.VC.v141 `
             --add Microsoft.VisualStudio.ComponentGroup.UWP.MSBuild `
             --quiet --norestart --force
           if ($LASTEXITCODE -notin @(0, 3010)) { Write-Error "VS modify failed: $LASTEXITCODE"; exit $LASTEXITCODE }
+          # Windows SDK 10.0.17134 (standalone installer; not always a VS component)
+          $sdkUrl = "https://go.microsoft.com/fwlink/p/?linkid=870807"
+          $sdk = "$env:RUNNER_TEMP\sdk17134.exe"
+          Write-Output "Downloading Windows SDK 17134 from $sdkUrl"
+          Invoke-WebRequest -Uri $sdkUrl -OutFile $sdk -UseBasicParsing
+          Write-Output "Installing Windows SDK 17134..."
+          Start-Process -FilePath $sdk -ArgumentList "/install","/quiet","/norestart" -Wait -PassThru | Out-Null
           Write-Output "Components installed."
 
       - name: NuGet restore
@@ -60,8 +68,6 @@ jobs:
         run: |
           # The StreamerPV manifest Publisher is:
           #   CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US
-          # Generate a throw-away self-signed cert with that subject so the package is
-          # consistently signed, then export it as a pfx (password "ci").
           $subject = "CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US"
           $cert = New-SelfSignedCertificate `
             -Type Custom `
@@ -73,25 +79,24 @@ jobs:
           $pfx = "$env:GITHUB_WORKSPACE\Streamer_TemporaryKey.pfx"
           Export-PfxCertificate -Cert $cert -FilePath $pfx -Password $pwd
           Write-Output "Cert thumbprint: $($cert.Thumbprint)"
-          Write-Output "Pfx: $pfx"
 
       - name: Build and package Release x86 (AppContainer)
         shell: powershell
         run: |
-          # 1) Build ALL projects (app + Shared libs incl. Io) via the solution
+          # 1) Build ALL projects (app + Shared libs incl. Io/HoloLensForCV) via the solution
           msbuild HoloScannerHL1.sln /t:Build `
             /p:Configuration=Release `
             /p:Platform=Win32 `
-            /p:PlatformToolset=v143 `
-            /p:WindowsTargetPlatformVersion=10.0.19041.0 `
+            /p:PlatformToolset=v141 `
+            /p:WindowsTargetPlatformVersion=10.0.17134.0 `
             /m "/flp:logfile=build.log;verbosity=normal"
           if ($LASTEXITCODE -ne 0) { Write-Error "Build failed: $LASTEXITCODE" }
           # 2) Package the app as an x86 AppContainer appx (dependencies already built)
           msbuild hololens1\Capture\StreamerPV.vcxproj /t:Publish `
             /p:Configuration=Release `
             /p:Platform=Win32 `
-            /p:PlatformToolset=v143 `
-            /p:WindowsTargetPlatformVersion=10.0.19041.0 `
+            /p:PlatformToolset=v141 `
+            /p:WindowsTargetPlatformVersion=10.0.17134.0 `
             /p:SolutionDir="$env:GITHUB_WORKSPACE\" `
             /p:AppxBundle=Never `
             /p:UapAppxPackageBuildMode=StoreUpload `
@@ -101,7 +106,6 @@ jobs:
             /p:PackageCertificatePassword=ci `
             /m "/flp:logfile=build.log;verbosity=normal"
           if ($LASTEXITCODE -ne 0) { Write-Error "Publish failed: $LASTEXITCODE" }
-          if ($LASTEXITCODE -ne 0) { Write-Error "Build failed: $LASTEXITCODE" }
 
       - name: Upload build log (always, for debugging)
         if: always()
