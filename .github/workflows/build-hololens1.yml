@@ -40,8 +40,8 @@ jobs:
         shell: powershell
         run: |
           # The StreamerPV manifest Publisher is:
-          #   CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US
-          $subject = "CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US"
+          #   CN=6B1C2D3E-4F5A-4B6C-8D7E-9F0A1B2C3D4E
+          $subject = "CN=6B1C2D3E-4F5A-4B6C-8D7E-9F0A1B2C3D4E"
           $cert = New-SelfSignedCertificate `
             -Type Custom `
             -Subject $subject `
