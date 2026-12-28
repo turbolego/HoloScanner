@@ -22,9 +22,9 @@ namespace HoloLensForCV
         bool Start();                 // enable + start the ShortThrowToFDepth sensor group
         void Stop();                  // stop the group
         bool CaptureAndSend();        // acquire one frame -> receiver protocol -> transmit to Ubuntu receiver
-        bool SendToReceiver(const std::vector<uint8_t>& wire);
 
     private:
+        bool SendToReceiver(const std::vector<uint8_t>& wire);
         bool EncodeFrame(
             Windows::Graphics::Imaging::SoftwareBitmap^ bitmap,
             double fx, double fy, double cx, double cy,
