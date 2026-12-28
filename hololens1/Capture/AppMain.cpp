@@ -296,15 +296,16 @@ void StreamerPV::AppMain::SaveLatest()
     auto writeBinary = [folder, makeBuffer](std::wstring name, Platform::Array<uint8_t>^ bytes) -> concurrency::task<void>
     {
         auto fileName = ref new Platform::String(name.c_str());
-        return AwaitOp(folder->CreateFileAsync(fileName, Windows::Storage::CreationCollisionOption::ReplaceExisting))
-            .then([makeBuffer, bytes](Windows::Storage::StorageFile^ file) -> concurrency::task<void>
+        concurrency::task<Windows::Storage::StorageFile^> t = AwaitOp(folder->CreateFileAsync(fileName, Windows::Storage::CreationCollisionOption::ReplaceExisting));
+        return t.then([makeBuffer, bytes](Windows::Storage::StorageFile^ file) -> concurrency::task<void>
+        {
+            auto buffer = makeBuffer(bytes);
+            concurrency::create_task([file, buffer]() -> void
             {
-                auto buffer = makeBuffer(bytes);
-                concurrency::create_task([file, buffer]() -> void {
-                    Windows::Storage::FileIO::WriteBufferAsync(file, buffer);
-                });
-                return concurrency::task_from_result();
+                Windows::Storage::FileIO::WriteBufferAsync(file, buffer);
             });
+            return concurrency::task_from_result();
+        });
     };
 
     try
