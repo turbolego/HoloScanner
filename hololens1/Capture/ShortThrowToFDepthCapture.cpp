@@ -55,8 +55,9 @@ namespace HoloLensForCV
                         t.get();
                         _started = true;
                         ResearchModeStarted = true;
-                        std::wstring msg = L"Research Mode sensor group started (short depth + IR" +
-                            (_enableLongThrow ? L" + long depth" : L"") + L")";
+                        std::wstring msg = L"Research Mode sensor group started (short depth + IR";
+                        if (_enableLongThrow) msg += L" + long depth";
+                        msg += L")";
                         Log(msg);
                     }
                     catch (Platform::Exception^)
@@ -162,6 +163,7 @@ namespace HoloLensForCV
     {
         if (!_started || _group == nullptr) return nullptr;
 
+        CaptureFrame^ frame = nullptr;
         bool newFrame = false;
         DepthSample^ shortNow = nullptr;
         DepthSample^ longNow = nullptr;

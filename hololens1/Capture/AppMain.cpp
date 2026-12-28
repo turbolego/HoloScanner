@@ -268,16 +268,12 @@ void StreamerPV::AppMain::SaveLatest()
 
                 // pose text (4x4 row-major, cam->origin)
                 auto p = shortSample->Pose;
-                std::wstring poseTxt = L"pose (4x4 row-major, camera->origin):
-" +
-                    std::to_wstring(p.m11)+L" "+std::to_wstring(p.m12)+L" "+std::to_wstring(p.m13)+L" "+std::to_wstring(p.m14)+L"
-" +
-                    std::to_wstring(p.m21)+L" "+std::to_wstring(p.m22)+L" "+std::to_wstring(p.m23)+L" "+std::to_wstring(p.m24)+L"
-" +
-                    std::to_wstring(p.m31)+L" "+std::to_wstring(p.m32)+L" "+std::to_wstring(p.m33)+L" "+std::to_wstring(p.m34)+L"
-" +
-                    std::to_wstring(p.m41)+L" "+std::to_wstring(p.m42)+L" "+std::to_wstring(p.m43)+L" "+std::to_wstring(p.m44)+L"
-";
+                std::wstring poseTxt = L"pose (4x4 row-major, camera->origin):";
+                poseTxt += L"\n";
+                poseTxt += std::to_wstring(p.m11)+L" "+std::to_wstring(p.m12)+L" "+std::to_wstring(p.m13)+L" "+std::to_wstring(p.m14)+L"\n";
+                poseTxt += std::to_wstring(p.m21)+L" "+std::to_wstring(p.m22)+L" "+std::to_wstring(p.m23)+L" "+std::to_wstring(p.m24)+L"\n";
+                poseTxt += std::to_wstring(p.m31)+L" "+std::to_wstring(p.m32)+L" "+std::to_wstring(p.m33)+L" "+std::to_wstring(p.m34)+L"\n";
+                poseTxt += std::to_wstring(p.m41)+L" "+std::to_wstring(p.m42)+L" "+std::to_wstring(p.m43)+L" "+std::to_wstring(p.m44)+L"\n";
 
                 auto jsonBytes = ref new Platform::Array<uint8_t>((unsigned int)(json.size() * 2));
                 for (size_t i = 0; i < json.size(); ++i) { jsonBytes[i*2]=(uint8_t)(json[i] & 0xFF); jsonBytes[i*2+1]=(uint8_t)((json[i]>>8)&0xFF); }
