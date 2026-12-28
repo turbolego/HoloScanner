@@ -270,14 +270,14 @@ void StreamerPV::AppMain::SaveLatest()
     auto writeOne = [folder, makeBuffer](std::wstring name, Platform::Array<uint8_t>^ bytes) -> void
     {
         auto fileName = ref new Platform::String(name.c_str());
-        folder->CreateFileAsync(fileName, Windows::Storage::CreationCollisionOption::ReplaceExisting)
-            .Completed([makeBuffer, bytes](Windows::Foundation::IAsyncOperation<Windows::Storage::StorageFile^>^ op, Windows::Foundation::AsyncStatus status)
+        auto createOp = folder->CreateFileAsync(fileName, Windows::Storage::CreationCollisionOption::ReplaceExisting);
+        createOp.Completed([makeBuffer, bytes](Windows::Foundation::IAsyncOperation<Windows::Storage::StorageFile^>^ op, Windows::Foundation::AsyncStatus status)
         {
             if (status != Windows::Foundation::AsyncStatus::Completed) return;
             auto file = op->GetResults();
             auto buffer = makeBuffer(bytes);
-            Windows::Storage::FileIO::WriteBufferAsync(file, buffer)
-                .Completed([](Windows::Foundation::IAsyncAction^ action, Windows::Foundation::AsyncStatus status2)
+            auto writeOp = Windows::Storage::FileIO::WriteBufferAsync(file, buffer);
+            writeOp.Completed([](Windows::Foundation::IAsyncAction^ action, Windows::Foundation::AsyncStatus status2)
             {
                 (void)action; (void)status2;
             });
