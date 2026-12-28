@@ -248,24 +248,17 @@ void StreamerPV::AppMain::SaveLatest()
     for (size_t i = 0; i < poseTxt.size(); ++i) { poseBytes[i*2]=(uint8_t)(poseTxt[i] & 0xFF); poseBytes[i*2+1]=(uint8_t)((poseTxt[i]>>8)&0xFF); }
 
     // helper captures the folder; takes (name, bytes)
-    auto writeFile = [folder](Platform::String^ name, Platform::Array<uint8_t>^ bytes) -> concurrency::task<void>
+    auto writeFile = [folder](std::wstring name, Platform::Array<uint8_t>^ bytes) -> concurrency::task<void>
     {
-        return concurrency::create_task(folder->CreateFileAsync(name, Windows::Storage::CreationCollisionOption::ReplaceExisting))
-            .then([bytes](concurrency::task<Windows::Storage::StorageFile^> ft) -> concurrency::task<void>
-            {
-                return concurrency::create_task(ft.get()->OpenAsync(Windows::Storage::FileAccessMode::Write))
-                    .then([bytes](concurrency::task<Windows::Storage::Streams::IRandomAccessStream^> st) -> concurrency::task<void>
-                    {
-                        auto stream = st.get();
-                        auto writer = ref new Windows::Storage::Streams::DataWriter(stream);
-                        writer->WriteBytes(bytes);
-                        return concurrency::create_task(writer->StoreAsync())
-                            .then([writer, stream](concurrency::task<unsigned int>) -> concurrency::task<void>
-                            {
-                                return concurrency::create_task(writer->FlushAsync()).then([]() {});
-                            });
-                    });
-            });
+        return concurrency::create_task([folder, name, bytes]() -> void
+        {
+            std::wstring path = folder->Path + L"\\" + name;
+            HANDLE h = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (h == INVALID_HANDLE_VALUE) return;
+            DWORD written = 0;
+            WriteFile(h, bytes->Data, (DWORD)bytes->Length, &written, nullptr);
+            CloseHandle(h);
+        });
     };
 
     writeFile(base + L"_depth.bin", depthBytes)
