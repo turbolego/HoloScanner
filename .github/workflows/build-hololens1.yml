@@ -40,32 +40,25 @@ jobs:
           if (-not (Test-Path $installer)) { $installer = Join-Path $installerDir "vs\_installer.exe" }
           if (-not (Test-Path $installer)) { Write-Error "VS installer not found in $installerDir"; exit 1 }
           Write-Output "Installer: $installer"
-          # v141 C++ toolset + UWP v141 targets + UWP MSBuild targets
+          # v141 C++ toolset + UWP v141 targets + UWP MSBuild targets + Windows SDK 17134
+          # (installed via the VS installer's own channel; the direct SDK URL returns a
+          # stub in CI, so use the component instead).
           & $installer modify `
             --installPath "$vsPath" `
             --add Microsoft.VisualStudio.Component.VC.v141.x86.x64 `
             --add Microsoft.VisualStudio.ComponentGroup.UWP.VC.v141 `
             --add Microsoft.VisualStudio.ComponentGroup.UWP.MSBuild `
+            --add Microsoft.VisualStudio.Component.Windows10SDK.17134 `
             --quiet --norestart --force
           if ($LASTEXITCODE -notin @(0, 3010)) { Write-Error "VS modify failed: $LASTEXITCODE"; exit $LASTEXITCODE }
-          # Windows SDK 10.0.17134 (1803) via the real standalone installer (direct
-          # download.microsoft.com URL; the fwlink returns a stub and winget is absent).
-          Write-Output "Installing Windows SDK 17134 via standalone winsdksetup..."
-          $sdkUrl = "https://download.microsoft.com/download/5/A/0/5A08CEF4-3EC9-494A-9578-AB687E716C12/windowssdk/winsdksetup.exe"
-          $sdk = "$env:RUNNER_TEMP\winsdksetup.exe"
-          Invoke-WebRequest -Uri $sdkUrl -OutFile $sdk -UseBasicParsing -MaximumRedirection 10
-          $sz = (Get-Item $sdk).Length
-          Write-Output "Downloaded $sdk ($sz bytes)"
-          if ($sz -lt 100MB) { Write-Error "SDK installer too small ($sz bytes)"; exit 1 }
-          $p = Start-Process -FilePath $sdk -ArgumentList "/install","/quiet","/norestart" -Wait -PassThru
-          Write-Output "winsdksetup exit: $($p.ExitCode)"
+          # Verify the 17134 SDK is actually installed (via VS component)
           $inc = "C:\Program Files (x86)\Windows Kits\10\Include\10.0.17134.0"
           $lib = "C:\Program Files (x86)\Windows Kits\10\Lib\10.0.17134.0"
           if (-not (Test-Path $inc) -or -not (Test-Path $lib)) {
-            Write-Error "Windows SDK 17134 not found after install (exit $($p.ExitCode))"
+            Write-Error "Windows SDK 17134 not found at $inc / $lib after VS modify"
             exit 1
           }
-          Write-Output "Windows SDK 17134 verified installed."
+          Write-Output "Windows SDK 17134 verified installed (VS component)."
           # Confirm v141 toolset is present
           $v141 = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.v141.x86.x64 -property installationPath
           if (-not $v141) { Write-Error "v141 toolset not installed"; exit 1 }
