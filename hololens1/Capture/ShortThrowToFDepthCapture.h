@@ -8,9 +8,9 @@
 
 namespace HoloLensForCV
 {
-    public ref class SensorFrame;
-    public ref class CameraIntrinsics;
-    public ref class MediaFrameSourceGroup;
+    ref class SensorFrame;
+    ref class CameraIntrinsics;
+    ref class MediaFrameSourceGroup;
 
     public ref class ShortThrowToFDepthCapture sealed
     {
@@ -27,7 +27,7 @@ namespace HoloLensForCV
     private:
         bool EncodeFrame(
             Windows::Graphics::Imaging::SoftwareBitmap^ bitmap,
-            const CameraIntrinsics& intrinsics,
+            double fx, double fy, double cx, double cy,
             const Windows::Foundation::Numerics::float4x4& frameToOrigin,
             const std::wstring& outPath,
             std::vector<uint8_t>& out);
