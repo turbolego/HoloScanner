@@ -51,7 +51,7 @@ jobs:
       - name: NuGet restore
         shell: powershell
         run: |
-          nuget restore HoloScannerHL1.sln -Verbosity minimal
+          nuget restore HoloScannerHL1.sln
           if ($LASTEXITCODE -ne 0) { Write-Error "NuGet restore failed"; exit $LASTEXITCODE }
 
       - name: Create signing certificate (matches manifest Publisher)
