@@ -26,15 +26,6 @@ namespace HoloLensForCV
             _In_ unsigned int imageHeight);
 
     public:
-        /// <summary>Focal length in x (pixels).</summary>
-        property double Fx { double get() { return _sensorStreamingCameraIntrinsics->Fx; } }
-        /// <summary>Focal length in y (pixels).</summary>
-        property double Fy { double get() { return _sensorStreamingCameraIntrinsics->Fy; } }
-        /// <summary>Principal point x (pixels).</summary>
-        property double Cx { double get() { return _sensorStreamingCameraIntrinsics->Cx; } }
-        /// <summary>Principal point y (pixels).</summary>
-        property double Cy { double get() { return _sensorStreamingCameraIntrinsics->Cy; } }
-
         /// <summary>
         /// Maps an image pixel to the unit Z=1 plane.
         ///

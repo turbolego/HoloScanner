@@ -39,7 +39,7 @@ namespace HoloLensForCV
         // into the receiver protocol bytes. Returns false if the bitmap is not a usable depth.
         bool EncodeFrame(
             Windows::Graphics::Imaging::SoftwareBitmap^ bitmap,
-            const CameraIntrinsics& intrinsics,
+            double fx, double fy, double cx, double cy,
             const Windows::Foundation::Numerics::float4x4& frameToOrigin,
             const std::wstring& outPath /*unused; kept for signature symmetry*/,
             std::vector<uint8_t>& out)
@@ -70,7 +70,7 @@ namespace HoloLensForCV
                 "\"frame_to_origin\":[%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f],"
                 "\"sensor\":\"ShortThrowToFDepth\"}",
                 w, h,
-                intrinsics.Fx, intrinsics.Fy, intrinsics.Cx, intrinsics.Cy,
+                fx, fy, cx, cy,
                 frameToOrigin.M11, frameToOrigin.M12, frameToOrigin.M13, frameToOrigin.M14,
                 frameToOrigin.M21, frameToOrigin.M22, frameToOrigin.M23, frameToOrigin.M24,
                 frameToOrigin.M31, frameToOrigin.M32, frameToOrigin.M33, frameToOrigin.M34,
@@ -163,7 +163,9 @@ namespace HoloLensForCV
             if (ts == _lastTimestamp) return false;
             _lastTimestamp = ts;
 
-            // Calibration: intrinsics from the frame (CameraIntrinsics wraps ICameraIntrinsics).
+            // Calibration: derive fx,fy,cx,cy from the frame's ICameraIntrinsics mapping.
+            // (ICameraIntrinsics exposes only MapImagePointToCameraUnitPlane/MapCameraSpaceToImagePoint,
+            //  no direct focal length.) Pinhole: x=(u-cx)/fx, y=(v-cy)/fy; solved from two probes.
             CameraIntrinsics intrinsics;
             if (frame->SensorStreamingCameraIntrinsics != nullptr)
                 intrinsics = *frame->SensorStreamingCameraIntrinsics;
@@ -174,11 +176,31 @@ namespace HoloLensForCV
                 if (++_failedFrameCount <= 10) Log(L"No intrinsics on frame; skipping");
                 return false;
             }
+            double fx = 0, fy = 0, cx = 0, cy = 0;
+            {
+                Windows::Foundation::Point xy0, xy1;
+                Windows::Foundation::Point uv0(0, 0);
+                Windows::Foundation::Point uv1(intrinsics.ImageWidth - 1, intrinsics.ImageHeight - 1);
+                if (intrinsics.MapImagePointToCameraUnitPlane(uv0, &xy0) &&
+                    intrinsics.MapImagePointToCameraUnitPlane(uv1, &xy1) &&
+                    (xy1.X != xy0.X) && (xy1.Y != xy0.Y))
+                {
+                    fx = (intrinsics.ImageWidth - 1) / (xy1.X - xy0.X);
+                    fy = (intrinsics.ImageHeight - 1) / (xy1.Y - xy0.Y);
+                    cx = -fx * xy0.X;
+                    cy = -fy * xy0.Y;
+                }
+                else
+                {
+                    if (++_failedFrameCount <= 10) Log(L"Failed to derive intrinsics from mapping; skipping");
+                    return false;
+                }
+            }
 
             // Coordinate system: FrameToOrigin (and CameraView/Projection transforms) preserved
             // in the header so the PC can place depth in the correct frame.
             std::vector<uint8_t> wire;
-            if (!EncodeFrame(frame->SoftwareBitmap, intrinsics, frame->FrameToOrigin, L"", wire))
+            if (!EncodeFrame(frame->SoftwareBitmap, fx, fy, cx, cy, frame->FrameToOrigin, L"", wire))
                 return false;
 
             // Transmit to the Ubuntu receiver (StreamSocket -> pc/receiver_save.py).
