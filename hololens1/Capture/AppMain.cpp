@@ -302,7 +302,7 @@ void StreamerPV::AppMain::OnSpatialInput(
     _In_ Windows::UI::Input::Spatial::SpatialInteractionSourceState^ pointerState)
 {
     if (_depthCapture == nullptr) return;
-    if (pointerState->IsPressed())
+    if (pointerState->IsPressed)
     {
         if (ToggleLongFromPointer(pointerState))
         {
