@@ -297,7 +297,7 @@ void StreamerPV::AppMain::SaveLatest()
     {
         auto fileName = ref new Platform::String(name.c_str());
         concurrency::task<Windows::Storage::StorageFile^> t = AwaitOp(folder->CreateFileAsync(fileName, Windows::Storage::CreationCollisionOption::ReplaceExisting));
-        return t.then([makeBuffer, bytes](Windows::Storage::StorageFile^ file) -> concurrency::task<void> {
+        return t.then([makeBuffer, bytes](Windows::Storage::StorageFile^ file) {
             auto buffer = makeBuffer(bytes);
             concurrency::create_task([file, buffer]() -> void
             {
