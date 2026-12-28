@@ -271,13 +271,15 @@ void StreamerPV::AppMain::SaveLatest()
     {
         auto fileName = ref new Platform::String(name.c_str());
         auto createOp = folder->CreateFileAsync(fileName, Windows::Storage::CreationCollisionOption::ReplaceExisting);
-        createOp.Completed([makeBuffer, bytes](Windows::Foundation::IAsyncOperation<Windows::Storage::StorageFile^>^ op, Windows::Foundation::AsyncStatus status)
+        createOp.Completed += ref new Windows::Foundation::AsyncOperationCompletedHandler<Windows::Storage::StorageFile^>(
+            [makeBuffer, bytes](Windows::Foundation::IAsyncOperation<Windows::Storage::StorageFile^>^ op, Windows::Foundation::AsyncStatus status)
         {
             if (status != Windows::Foundation::AsyncStatus::Completed) return;
             auto file = op->GetResults();
             auto buffer = makeBuffer(bytes);
             auto writeOp = Windows::Storage::FileIO::WriteBufferAsync(file, buffer);
-            writeOp.Completed([](Windows::Foundation::IAsyncAction^ action, Windows::Foundation::AsyncStatus status2)
+            writeOp.Completed += ref new Windows::Foundation::AsyncActionCompletedHandler(
+                [](Windows::Foundation::IAsyncAction^ action, Windows::Foundation::AsyncStatus status2)
             {
                 (void)action; (void)status2;
             });
