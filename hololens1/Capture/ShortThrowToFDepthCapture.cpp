@@ -50,10 +50,9 @@ namespace HoloLensForCV
             // ToF depth SoftwareBitmap is 16-bit (millimetres). Copy the raw buffer.
             // (The exact pixel format is set when the sensor frame is created; we assume
             //  the Research Mode ToF depth bitmap is 16-bit little-endian millimetres.)
-            auto access = bitmap->LockBuffer(Windows::Graphics::Imaging::BitmapBufferAccessMode::Read);
-            auto* descriptor = access->CreateDescriptor();
-            uint32_t stride = 0;
-            auto* buffer = descriptor->GetBuffer(&stride);
+            auto bitmapBuffer = bitmap->LockBuffer(Windows::Graphics::Imaging::BitmapBufferAccessMode::Read);
+            uint32_t pixelBufferDataLength = 0;
+            uint8_t* pixelBufferData = Io::GetTypedPointerToMemoryBuffer<uint8_t>(bitmapBuffer->CreateReference(), pixelBufferDataLength);
             uint32_t w = bitmap->PixelWidth, h = bitmap->PixelHeight;
             uint32_t pixels = w * h;
             out.assign(w * h * 2 + 64, 0);  // header + depth (2 bytes/px LE)
@@ -89,7 +88,7 @@ namespace HoloLensForCV
             out[2] = (uint8_t)(hdrLen >> 8);  out[3] = (uint8_t)(hdrLen);
             memcpy(&out[4], header.data(), hdrLen);
             // depth: copy uint16 LE from the bitmap buffer (assuming 16-bit LE mm)
-            const uint8_t* src = reinterpret_cast<const uint8_t*>(buffer);
+            const uint8_t* src = pixelBufferData;
             memcpy(&out[4 + hdrLen], src, pixels * 2);
             return true;
         }
@@ -123,7 +122,7 @@ namespace HoloLensForCV
                 });
             return true;
         }
-        catch (const exception^ e)
+        catch (Platform::Exception^ e)
         {
             Log(L"Start exception: " + e->Message());
             return false;
@@ -150,7 +149,7 @@ namespace HoloLensForCV
         }
         try
         {
-            auto frame = _group->GetLatestSensorFrame();
+            auto frame = _group->GetLatestSensorFrame(HoloLensForCV::SensorType::ShortThrowToFDepth);
             if (frame == nullptr || frame->SoftwareBitmap == nullptr)
             {
                 if (++_failedFrameCount <= 10) Log(L"No usable frame (null bitmap); skipping");
@@ -164,11 +163,11 @@ namespace HoloLensForCV
             // Calibration: derive fx,fy,cx,cy from the frame's ICameraIntrinsics mapping.
             // (ICameraIntrinsics exposes only MapImagePointToCameraUnitPlane/MapCameraSpaceToImagePoint,
             //  no direct focal length.) Pinhole: x=(u-cx)/fx, y=(v-cy)/fy; solved from two probes.
-            CameraIntrinsics intrinsics;
+            CameraIntrinsics^ intrinsics;
             if (frame->SensorStreamingCameraIntrinsics != nullptr)
-                intrinsics = *frame->SensorStreamingCameraIntrinsics;
+                intrinsics = frame->SensorStreamingCameraIntrinsics;
             else if (frame->CoreCameraIntrinsics != nullptr)
-                intrinsics = *frame->CoreCameraIntrinsics;
+                intrinsics = frame->CoreCameraIntrinsics;
             else
             {
                 if (++_failedFrameCount <= 10) Log(L"No intrinsics on frame; skipping");
@@ -178,13 +177,13 @@ namespace HoloLensForCV
             {
                 Windows::Foundation::Point xy0, xy1;
                 Windows::Foundation::Point uv0(0, 0);
-                Windows::Foundation::Point uv1(intrinsics.ImageWidth - 1, intrinsics.ImageHeight - 1);
-                if (intrinsics.MapImagePointToCameraUnitPlane(uv0, &xy0) &&
-                    intrinsics.MapImagePointToCameraUnitPlane(uv1, &xy1) &&
+                Windows::Foundation::Point uv1(intrinsics->ImageWidth - 1, intrinsics->ImageHeight - 1);
+                if (intrinsics->MapImagePointToCameraUnitPlane(uv0, &xy0) &&
+                    intrinsics->MapImagePointToCameraUnitPlane(uv1, &xy1) &&
                     (xy1.X != xy0.X) && (xy1.Y != xy0.Y))
                 {
-                    fx = (intrinsics.ImageWidth - 1) / (xy1.X - xy0.X);
-                    fy = (intrinsics.ImageHeight - 1) / (xy1.Y - xy0.Y);
+                    fx = (intrinsics->ImageWidth - 1) / (xy1.X - xy0.X);
+                    fy = (intrinsics->ImageHeight - 1) / (xy1.Y - xy0.Y);
                     cx = -fx * xy0.X;
                     cy = -fy * xy0.Y;
                 }
@@ -209,9 +208,9 @@ namespace HoloLensForCV
             }
             return true;
         }
-        catch (const exception^ e)
+        catch (Platform::Exception^ e)
         {
-            if (++_failedFrameCount <= 10) Log(L"Capture exception: " + e->Message());
+            if (++_failedFrameCount <= 10) Log(L"Capture exception");
             return false;
         }
     }
@@ -252,9 +251,9 @@ namespace HoloLensForCV
             socket->Close();
             return true;
         }
-        catch (const exception^ e)
+        catch (Platform::Exception^ e)
         {
-            Log(L"SendToReceiver exception: " + e->Message());
+            Log(L"SendToReceiver exception");
             return false;
         }
     }

@@ -323,7 +323,7 @@ namespace StreamerPV
         }
         catch (Platform::Exception^ e)
         {
-            OutputDebugStringA(e->Message().Data());
+            OutputDebugStringA(e->Message.Data());
         }
     }
 }
