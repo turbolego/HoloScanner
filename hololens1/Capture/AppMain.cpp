@@ -225,31 +225,20 @@ void StreamerPV::AppMain::SaveLatest()
                     depthBytes[i * 2 + 1] = (uint8_t)((v >> 8) & 0xFF);
                 }
 
-                auto writeFile = [](Windows::Storage::StorageFolder^ folder, std::wstring name,
-                    Platform::Array<uint8_t>^ bytes) -> concurrency::task<void>
+                // helper captures the folder; takes (name, bytes) — clean flat writes
+                auto writeFile = [folder](Platform::String name, Platform::Array<uint8_t>^ bytes) -> concurrency::task<void>
                 {
-                    return concurrency::create_task([folder, name, bytes]()
-                    {
-                        return folder->CreateFileAsync(ref new Platform::String(name.c_str()),
-                            Windows::Storage::CreationCollisionOption::ReplaceExisting);
-                    }).then([bytes](concurrency::task<Windows::Storage::StorageFile^> t)
-                    {
-                        auto file = t.get();
-                        return concurrency::create_task([file, bytes]()
-                        {
-                            return file->OpenAsync(Windows::Storage::FileAccessMode::Write);
-                        }).then([bytes](concurrency::task<IRandomAccessStream^> t2)
-                        {
+                    return concurrency::create_task([folder, name, bytes]() { return folder->CreateFileAsync(name, Windows::Storage::CreationCollisionOption::ReplaceExisting); })
+                        .then([bytes](concurrency::task<Windows::Storage::StorageFile^> t) { return t.get()->OpenAsync(Windows::Storage::FileAccessMode::Write); })
+                        .then([bytes](concurrency::task<Windows::Storage::Streams::IRandomAccessStream^> t2) {
                             auto stream = t2.get();
                             auto writer = ref new Windows::Storage::Streams::DataWriter(stream);
-                            return concurrency::create_task([writer, bytes]()
-                            {
+                            return concurrency::create_task([writer, stream, bytes]() {
                                 writer->WriteBytes(bytes);
-                                return concurrency::create_task([writer]() { return writer->StoreAsync(); })
+                                return concurrency::create_task([writer, stream]() { return writer->StoreAsync(); })
                                     .then([writer, stream]() { return writer->FlushAsync(); });
                             });
-                        }).then([] {});
-                    });
+                        });
                 };
 
                 std::wstring dir = folder->Path + L"\";
