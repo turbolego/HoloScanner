@@ -249,10 +249,7 @@ void StreamerPV::AppMain::SaveLatest()
     // helper captures the folder; takes (name, bytes)
     auto writeFile = [folder](Platform::String^ name, Platform::Array<uint8_t>^ bytes) -> concurrency::task<void>
     {
-        auto t = concurrency::create_task([folder, name, bytes]() -> concurrency::task<Windows::Storage::StorageFile^>
-        {
-            return folder->CreateFileAsync(name, Windows::Storage::CreationCollisionOption::ReplaceExisting);
-        });
+        auto t = concurrency::create_task(folder->CreateFileAsync(name, Windows::Storage::CreationCollisionOption::ReplaceExisting));
         t = t.then([bytes](concurrency::task<Windows::Storage::StorageFile^> ft) -> concurrency::task<void>
         {
             return concurrency::create_task(ft.get()->OpenAsync(Windows::Storage::FileAccessMode::Write))
