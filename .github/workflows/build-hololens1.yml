@@ -78,8 +78,16 @@ jobs:
       - name: Build and package Release x86 (AppContainer)
         shell: powershell
         run: |
-          msbuild hololens1\Capture\StreamerPV.vcxproj `
-            /t:Build /t:Publish `
+          # 1) Build ALL projects (app + Shared libs incl. Io) via the solution
+          msbuild HoloScannerHL1.sln /t:Build `
+            /p:Configuration=Release `
+            /p:Platform=Win32 `
+            /p:PlatformToolset=v143 `
+            /p:WindowsTargetPlatformVersion=10.0.19041.0 `
+            /m "/flp:logfile=build.log;verbosity=normal"
+          if ($LASTEXITCODE -ne 0) { Write-Error "Build failed: $LASTEXITCODE" }
+          # 2) Package the app as an x86 AppContainer appx (dependencies already built)
+          msbuild hololens1\Capture\StreamerPV.vcxproj /t:Publish `
             /p:Configuration=Release `
             /p:Platform=Win32 `
             /p:PlatformToolset=v143 `
@@ -92,6 +100,7 @@ jobs:
             /p:PackageCertificateKeyFile="$env:GITHUB_WORKSPACE\Streamer_TemporaryKey.pfx" `
             /p:PackageCertificatePassword=ci `
             /m "/flp:logfile=build.log;verbosity=normal"
+          if ($LASTEXITCODE -ne 0) { Write-Error "Publish failed: $LASTEXITCODE" }
           if ($LASTEXITCODE -ne 0) { Write-Error "Build failed: $LASTEXITCODE" }
 
       - name: Upload build log (always, for debugging)

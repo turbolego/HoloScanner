@@ -1,4 +1,4 @@
-//*********************************************************
+﻿//*********************************************************
 //
 // Copyright (c) Microsoft. All rights reserved.
 // This code is licensed under the MIT License (MIT).
@@ -45,8 +45,7 @@ namespace Io
         const int64_t qpcElapsedTime =
             qpcCurrentTime - _qpcElapsedStartTime;
 
-        return _timeConverter.QpcToRelativeTicks(
-            qpcCurrentTime - _qpcElapsedStartTime);
+        return _timeConverter.QpcToRelativeTicks(qpcElapsedTime);
     }
 
     double Timer::GetElapsedSeconds() const
