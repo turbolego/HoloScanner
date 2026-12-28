@@ -65,13 +65,20 @@ namespace HoloLensForCV
             // via the CameraIntrinsics wrapper. Coordinate system preserved via FrameToOrigin.
             snprintf(hdr, sizeof(hdr),
                 "{\"width\":%u,\"height\":%u,\"fx\":%.6f,\"fy\":%.6f,\"cx\":%.6f,\"cy\":%.6f,"
-                "\"depth_unit\":\"mm\",\"frame_to_origin\":[%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f],"
+                "\"depth_unit\":\"mm\","
+                "\"pose\":[[%.9f,%.9f,%.9f,%.9f],[%.9f,%.9f,%.9f,%.9f],[%.9f,%.9f,%.9f,%.9f],[%.9f,%.9f,%.9f,%.9f]],"
+                "\"frame_to_origin\":[%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f],"
                 "\"sensor\":\"ShortThrowToFDepth\"}",
                 w, h,
                 intrinsics.Fx, intrinsics.Fy, intrinsics.Cx, intrinsics.Cy,
                 frameToOrigin.M11, frameToOrigin.M12, frameToOrigin.M13, frameToOrigin.M14,
                 frameToOrigin.M21, frameToOrigin.M22, frameToOrigin.M23, frameToOrigin.M24,
-                frameToOrigin.M31, frameToOrigin.M32, frameToOrigin.M33, frameToOrigin.M34);
+                frameToOrigin.M31, frameToOrigin.M32, frameToOrigin.M33, frameToOrigin.M34,
+                frameToOrigin.M41, frameToOrigin.M42, frameToOrigin.M43, frameToOrigin.M44,
+                frameToOrigin.M11, frameToOrigin.M12, frameToOrigin.M13, frameToOrigin.M14,
+                frameToOrigin.M21, frameToOrigin.M22, frameToOrigin.M23, frameToOrigin.M24,
+                frameToOrigin.M31, frameToOrigin.M32, frameToOrigin.M33, frameToOrigin.M34,
+                frameToOrigin.M41, frameToOrigin.M42, frameToOrigin.M43, frameToOrigin.M44);
             std::string header(hdr);
             size_t hdrLen = header.size();
             // Protocol (matches stream_receiver.send_frame / receiver_save.py): 4-byte BE
@@ -89,8 +96,10 @@ namespace HoloLensForCV
     }  // namespace
 
     ShortThrowToFDepthCapture::ShortThrowToFDepthCapture(
-        const std::wstring& receiverHost, uint16_t receiverPort)
+        Platform::String^ receiverHost, uint16_t receiverPort,
+        Windows::Perception::Spatial::SpatialPerception^ spatialPerception)
         : _receiverHost(receiverHost), _receiverPort(receiverPort),
+          _spatialPerception(spatialPerception),
           _group(nullptr), _started(false), _lastTimestamp(0),
           _missingSensorLogged(false), _failedFrameCount(0)
     {
@@ -102,16 +111,18 @@ namespace HoloLensForCV
     {
         try
         {
-            // Enable and start the ShortThrowToFDepth sensor group (HL1 Research Mode).
-            _group = ref new HoloLensForCV::MediaFrameSourceGroup(HoloLensForCV::SensorType::ShortThrowToFDepth);
-            _group->Enable();
+            // Correct 3-arg MediaFrameSourceGroup ctor: (type, SpatialPerception, optional sink).
+            _group = ref new HoloLensForCV::MediaFrameSourceGroup(
+                HoloLensForCV::MediaFrameSourceGroupType::HoloLensResearchModeSensors,
+                _spatialPerception,
+                nullptr);
+            _group->Enable(HoloLensForCV::SensorType::ShortThrowToFDepth);
             concurrency::create_task(_group->StartAsync()).then(
                 [this](concurrency::task<void> t)
                 {
                     try { t.get(); _started = true; Log(L"ShortThrowToFDepth group started"); }
                     catch (...) { _started = false; Log(L"Failed to start ShortThrowToFDepth group"); }
-                })
-                .then(concurrency::task_completion_event::wait_resolution);  // simplified
+                });
             return true;
         }
         catch (const exception^ e)
@@ -193,18 +204,33 @@ namespace HoloLensForCV
         {
             auto socket = ref new Windows::Networking::Sockets::StreamSocket();
             auto host = Windows::Networking::HostName::HostNameFromDisplayName(_receiverHost.c_str());
-            auto task = concurrency::create_task([&]()
+            uint16_t port = (_receiverPort == 0) ? 5555 : _receiverPort;
+            concurrency::create_task([socket, host, port]()
             {
-                return socket->ConnectAsync(host, _receiverPort == 0 ? 5555 : _receiverPort);
-            });
-            task.get();
+                return socket->ConnectAsync(host, port);
+            }).wait();
+
             auto stream = socket->GetOutputStream();
-            // Write the full wire buffer (length-prefixed protocol).
-            using namespace Windows::Storage::Streams;
-            auto buffer = ref new Windows::Storage::Streams::Buffer(wire.size());
-            memcpy(buffer->GetBuffer(), wire.data(), wire.size());
-            // (Simplified: write via DataWriter; real code uses DataWriter.WriteBytes.)
-            return true;  // placeholder for the actual DataWriter write
+            auto writer = ref new Windows::Storage::Streams::DataWriter(stream);
+            writer->WriteBytes(wire.data(), (uint32_t)wire.size());
+            writer->StoreAsync().get();
+            writer->FlushAsync().get();
+
+            // Read the PC's JSON reply (saved/out/points or error) for diagnostics.
+            try {
+                auto reader = ref new Windows::Storage::Streams::DataReader(socket->GetInputStream());
+                reader->InputStreamOptions = Windows::Storage::Streams::InputStreamOptions::ReadUntilBufferOverflow;
+                reader->LoadAsync(4096).get();
+                uint32_t n = reader->UnconsumedBufferLength;
+                if (n > 0) {
+                    auto bytes = ref new Platform::Array<uint8_t>(n);
+                    reader->ReadBytes(bytes);
+                    Log(L"PC reply: " + ref new Platform::String(reinterpret_cast<const char*>(bytes->Data), n));
+                }
+            } catch (...) {}
+
+            socket->Close();
+            return true;
         }
         catch (const exception^ e)
         {

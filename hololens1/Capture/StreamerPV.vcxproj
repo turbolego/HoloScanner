@@ -110,6 +110,7 @@
     <ClInclude Include="pch.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="ShortThrowToFDepthCapture.cpp" />
     <ClCompile Include="AppMain.cpp" />
     <ClCompile Include="AppView.cpp" />
     <ClCompile Include="pch.cpp">

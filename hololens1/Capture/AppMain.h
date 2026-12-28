@@ -47,6 +47,9 @@ namespace StreamerPV
         // Initializes access to HoloLens sensors.
         void StartHoloLensMediaFrameSourceGroup();
 
+        // Creates + starts the ShortThrowToFDepth capture (streams to the PC receiver).
+        void StartShortThrowToFDepthCapture();
+
     private:
         // Selected HoloLens media frame source group
         HoloLensForCV::MediaFrameSourceGroupType _selectedHoloLensMediaFrameSourceGroupType;
@@ -55,6 +58,11 @@ namespace StreamerPV
 
         // HoloLens media frame server manager
         HoloLensForCV::SensorFrameStreamer^ _sensorFrameStreamer;
+
+        // Short-throw ToF depth capture -> streams to the Ubuntu PC receiver
+        // (ARUCO tracking + TSDF reconstruction to STL). Started alongside the PV camera.
+        HoloLensForCV::ShortThrowToFDepthCapture^ _depthCapture;
+        bool _depthCaptureStarted;
 
         // Camera preview
         std::unique_ptr<Rendering::SlateRenderer> _slateRenderer;

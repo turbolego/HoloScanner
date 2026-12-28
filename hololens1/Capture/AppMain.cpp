@@ -25,6 +25,11 @@ using namespace std::placeholders;
 
 namespace StreamerPV
 {
+    // PC receiver endpoint for the depth stream (request/response per frame, see pc/receiver_save.py).
+    // CHANGE kReceiverHost to your PC's LAN IP (e.g. L"192.168.1.50") before deploying, then re-release.
+    static const wchar_t* kReceiverHost = L"127.0.0.1";
+    static const uint16_t kReceiverPort = 5555;
+
     // Loads and initializes application assets when the application is loaded.
     AppMain::AppMain(const std::shared_ptr<Graphics::DeviceResources>& deviceResources)
         : Holographic::AppMainBase(deviceResources)
@@ -70,6 +75,14 @@ namespace StreamerPV
         dbg::TimerGuard timerGuard(
             L"AppMain::OnUpdate",
             30.0 /* minimum_time_elapsed_in_milliseconds */);
+
+        //
+        // Stream short-throw ToF depth to the PC receiver each frame (tracking + 3D modeling).
+        //
+        if (_depthCapture != nullptr && _depthCaptureStarted)
+        {
+            _depthCapture->CaptureAndSend();
+        }
 
         //
         // Update scene objects.
@@ -200,6 +213,13 @@ namespace StreamerPV
         _holoLensMediaFrameSourceGroup = nullptr;
         _holoLensMediaFrameSourceGroupStarted = false;
 
+        if (_depthCapture != nullptr)
+        {
+            _depthCapture->Stop();
+            _depthCapture = nullptr;
+        }
+        _depthCaptureStarted = false;
+
         _cameraPreviewTexture.reset();
     }
 
@@ -228,7 +248,14 @@ namespace StreamerPV
 			delete _sensorFrameStreamer;
 			_sensorFrameStreamer = nullptr;
 
-		}).wait();
+			if (_depthCapture != nullptr)
+			{
+			    _depthCapture->Stop();
+			    _depthCapture = nullptr;
+			}
+			_depthCaptureStarted = false;
+
+			}).wait();
 	}
 
 	// Called when the application is resuming.
@@ -270,5 +297,33 @@ namespace StreamerPV
         {
             _holoLensMediaFrameSourceGroupStarted = true;
         });
+
+        // Start the ShortThrowToFDepth capture and stream depth to the PC receiver
+        // (this is what enables object tracking + 3D-model reconstruction on the PC).
+        StartShortThrowToFDepthCapture();
+    }
+
+    void AppMain::StartShortThrowToFDepthCapture()
+    {
+        if (_depthCapture != nullptr) return;
+        try
+        {
+            Platform::String^ host = ref new Platform::String(kReceiverHost);
+            _depthCapture = ref new HoloLensForCV::ShortThrowToFDepthCapture(
+                host, kReceiverPort, _spatialPerception);
+            if (_depthCapture->Start())
+            {
+                _depthCaptureStarted = true;
+                OutputDebugStringW(L"[AppMain] ShortThrowToFDepth streaming enabled\n");
+            }
+            else
+            {
+                OutputDebugStringW(L"[AppMain] ShortThrowToFDepth Start() returned false (no depth sensor?)\n");
+            }
+        }
+        catch (const exception^ e)
+        {
+            OutputDebugStringW((L"[AppMain] depth capture exception: " + e->Message() + L"\n").c_str());
+        }
     }
 }
