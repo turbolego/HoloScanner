@@ -48,14 +48,27 @@ jobs:
             --add Microsoft.VisualStudio.ComponentGroup.UWP.MSBuild `
             --quiet --norestart --force
           if ($LASTEXITCODE -notin @(0, 3010)) { Write-Error "VS modify failed: $LASTEXITCODE"; exit $LASTEXITCODE }
-          # Windows SDK 10.0.17134 (standalone installer; not always a VS component)
+          # Windows SDK 10.0.17134 (standalone installer; not always a VS component).
+          # The fwlink redirects to the real installer, so follow redirects and verify
+          # the SDK is actually present before building.
           $sdkUrl = "https://go.microsoft.com/fwlink/p/?linkid=870807"
           $sdk = "$env:RUNNER_TEMP\sdk17134.exe"
           Write-Output "Downloading Windows SDK 17134 from $sdkUrl"
-          Invoke-WebRequest -Uri $sdkUrl -OutFile $sdk -UseBasicParsing
+          Invoke-WebRequest -Uri $sdkUrl -OutFile $sdk -UseBasicParsing -MaximumRedirection 10
+          $sz = (Get-Item $sdk).Length
+          Write-Output "Downloaded $sdk ($sz bytes)"
+          if ($sz -lt 50MB) { Write-Error "SDK download too small ($sz bytes) - likely a redirect stub"; exit 1 }
           Write-Output "Installing Windows SDK 17134..."
-          Start-Process -FilePath $sdk -ArgumentList "/install","/quiet","/norestart" -Wait -PassThru | Out-Null
-          Write-Output "Components installed."
+          $p = Start-Process -FilePath $sdk -ArgumentList "/install","/quiet","/norestart" -Wait -PassThru
+          Write-Output "SDK installer exit: $($p.ExitCode)"
+          # Verify the 17134 SDK is actually installed
+          $inc = "C:\Program Files (x86)\Windows Kits\10\Include\10.0.17134.0"
+          $lib = "C:\Program Files (x86)\Windows Kits\10\Lib\10.0.17134.0"
+          if (-not (Test-Path $inc) -or -not (Test-Path $lib)) {
+            Write-Error "Windows SDK 17134 not found at $inc / $lib after install"
+            exit 1
+          }
+          Write-Output "Windows SDK 17134 verified installed."
 
       - name: NuGet restore
         shell: powershell
