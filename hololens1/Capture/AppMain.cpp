@@ -17,6 +17,7 @@
 #include "Rendering/PointCloudRenderer.h"
 
 #include <wincodec.h>
+#include <windows.storage.streams.h>
 #include <string>
 #include <vector>
 #include <chrono>
@@ -268,11 +269,12 @@ void StreamerPV::AppMain::SaveLatest()
         return b;
     };
 
-    // IBuffer from a byte array (needed by FileIO.WriteBufferAsync for the binary depth)
+    // IBuffer from a byte array (needed by FileIO.WriteBufferAsync for the binary depth).
+    // IBufferByteAccess is an ABI interface (not in the C++/CX projection), so use ABI:: + the ABI header.
     auto makeBuffer = [](Platform::Array<uint8_t>^ bytes) -> Windows::Storage::Streams::IBuffer^
     {
         auto buf = ref new Windows::Storage::Streams::Buffer(bytes->Length);
-        auto access = reinterpret_cast<Windows::Storage::Streams::IBufferByteAccess^>(buf);
+        auto access = reinterpret_cast<ABI::Windows::Storage::Streams::IBufferByteAccess^>(buf);
         unsigned char* ptr = nullptr;
         access->Buffer(&ptr);
         for (unsigned int k = 0; k < bytes->Length; ++k) ptr[k] = bytes->Data[k];
@@ -283,7 +285,8 @@ void StreamerPV::AppMain::SaveLatest()
     // real disk write: create/replace the file, then write its bytes; returns a task
     auto writeBinary = [folder, makeBuffer](std::wstring name, Platform::Array<uint8_t>^ bytes) -> concurrency::task<void>
     {
-        return AwaitOp(folder->CreateFileAsync(name, Windows::Storage::CreationCollisionOption::ReplaceExisting))
+        auto fileName = ref new Platform::String(name.c_str());
+        return AwaitOp(folder->CreateFileAsync(fileName, Windows::Storage::CreationCollisionOption::ReplaceExisting))
             .then([makeBuffer, bytes](Windows::Storage::StorageFile^ file) -> concurrency::task<void>
             {
                 auto buffer = makeBuffer(bytes);
@@ -302,7 +305,7 @@ void StreamerPV::AppMain::SaveLatest()
             {
                 return writeBinary(base + L"_pose.txt", asciiBytes(poseTxt));
             })
-            .then([base]() -> void
+            .then([this, base]() -> void
             {
                 Log(L"[Save] wrote " + base + L"_* to ms-appdata:///local/ (depth.bin raw uint16-LE mm, intrinsics.json/pose.txt UTF-8)");
             });
