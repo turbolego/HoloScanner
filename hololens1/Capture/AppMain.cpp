@@ -290,22 +290,6 @@ void StreamerPV::AppMain::SaveLatest()
                 }).then([folder, poseName, poseBytes]()
                 {
                     return writeFile(folder, poseName, poseBytes);
-                }).then([frame, base]()
-                {
-                    // IR reflectivity -> PNG (if present)
-                    if (frame->IrBitmap != nullptr)
-                    {
-                        concurrency::create_task([frame, base]()
-                        {
-                            auto irName = base + L"_ir.png";
-                            return Windows::Storage::StorageFile::GetFileFromPathAsync(
-                                (Windows::Storage::ApplicationData::Current->LocalFolder->Path + L"\" + irName).Data());
-                        }).then([](concurrency::task<Windows::Storage::StorageFile^> t)
-                        {
-                            // create-or-replace then encode
-                            return t;
-                        }).then([] {});
-                    }
                 }).then([] {});
             }
             catch (Platform::Exception^)
