@@ -97,15 +97,13 @@ namespace HoloLensForCV
 
     ShortThrowToFDepthCapture::ShortThrowToFDepthCapture(
         Platform::String^ receiverHost, uint16_t receiverPort,
-        Windows::Perception::Spatial::SpatialPerception^ spatialPerception)
+        SpatialPerception^ spatialPerception)
         : _receiverHost(receiverHost), _receiverPort(receiverPort),
           _spatialPerception(spatialPerception),
           _group(nullptr), _started(false), _lastTimestamp(0),
           _missingSensorLogged(false), _failedFrameCount(0)
     {
     }
-
-    ShortThrowToFDepthCapture::~ShortThrowToFDepthCapture() {}
 
     bool ShortThrowToFDepthCapture::Start()
     {

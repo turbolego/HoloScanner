@@ -11,13 +11,13 @@ namespace HoloLensForCV
     ref class SensorFrame;
     ref class CameraIntrinsics;
     ref class MediaFrameSourceGroup;
+    ref class SpatialPerception;
 
     public ref class ShortThrowToFDepthCapture sealed
     {
     public:
         ShortThrowToFDepthCapture(Platform::String^ receiverHost, uint16_t receiverPort,
-                                  Windows::Perception::Spatial::SpatialPerception^ spatialPerception);
-        ~ShortThrowToFDepthCapture();
+                                  SpatialPerception^ spatialPerception);
 
         bool Start();                 // enable + start the ShortThrowToFDepth sensor group
         void Stop();                  // stop the group
@@ -35,7 +35,7 @@ namespace HoloLensForCV
         void Log(const std::wstring& msg);
 
         Platform::String^ _receiverHost;
-        Windows::Perception::Spatial::SpatialPerception^ _spatialPerception;
+        SpatialPerception^ _spatialPerception;
         uint16_t _receiverPort;
         HoloLensForCV::MediaFrameSourceGroup^ _group;
         bool _started;
