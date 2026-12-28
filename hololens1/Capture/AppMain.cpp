@@ -213,10 +213,10 @@ template <typename T>
 concurrency::task<T> AwaitOp(Windows::Foundation::IAsyncOperation<T>^ op)
 {
     concurrency::task_completion_source<T> tcs;
-    op.Completed([tcs](Windows::Foundation::IAsyncOperation<T> operation, Windows::Foundation::AsyncStatus status)
+    op.Completed([tcs](Windows::Foundation::IAsyncOperation<T>^ operation, Windows::Foundation::AsyncStatus status)
     {
         if (status == Windows::Foundation::AsyncStatus::Completed)
-            tcs.SetResult(operation.GetResults());
+            tcs.SetResult(operation->GetResults());
         else
             tcs.SetException(ref new Platform::Exception(L"WinRT async did not complete successfully"));
     });
