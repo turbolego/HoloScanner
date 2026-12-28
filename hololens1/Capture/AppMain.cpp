@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <cmath>
 //*********************************************************
 // HoloScanner HL1 — standalone scanner (M1). No network / no PC streaming.
 // Captures depth (+ IR, optional long-throw) on-device; renders depth image + point cloud;
@@ -247,7 +249,7 @@ void StreamerPV::AppMain::SaveLatest()
     auto writeFile = [folder](Platform::String^ name, Platform::Array<uint8_t>^ bytes) -> concurrency::task<void>
     {
         return concurrency::create_task([folder, name, bytes]() { return folder->CreateFileAsync(name, Windows::Storage::CreationCollisionOption::ReplaceExisting); })
-            .then([fileTask](concurrency::task<Windows::Storage::StorageFile^> fileTask) { return concurrency::create_task(fileTask.get()->OpenAsync(Windows::Storage::FileAccessMode::Write)); })
+            .then([](concurrency::task<Windows::Storage::StorageFile^> fileTask) { return concurrency::create_task(fileTask.get()->OpenAsync(Windows::Storage::FileAccessMode::Write)); })
             .then([bytes](concurrency::task<Windows::Storage::Streams::IRandomAccessStream^> t2) {
                 auto stream = t2.get();
                 auto writer = ref new Windows::Storage::Streams::DataWriter(stream);
