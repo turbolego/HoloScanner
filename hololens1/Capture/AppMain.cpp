@@ -210,7 +210,7 @@ void StreamerPV::AppMain::WriteLogFile(const std::wstring& line)
 
 // Bridge a WinRT IAsyncOperation to a concurrency::task (pplawait/C++/CX bridging).
 template <typename T>
-concurrency::task<T> AwaitOp(Windows::Foundation::IAsyncOperation<T> op)
+concurrency::task<T> AwaitOp(Windows::Foundation::IAsyncOperation<T>^ op)
 {
     concurrency::task_completion_source<T> tcs;
     op.Completed([tcs](Windows::Foundation::IAsyncOperation<T> operation, Windows::Foundation::AsyncStatus status)
