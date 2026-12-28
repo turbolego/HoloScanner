@@ -89,8 +89,7 @@ jobs:
             /p:AppxPackageSigningEnabled=true `
             /p:PackageCertificateKeyFile="$env:GITHUB_WORKSPACE\Streamer_TemporaryKey.pfx" `
             /p:PackageCertificatePassword=ci `
-            /m /v:minimal `
-            /flp:logfile=build.log;verbosity=normal
+            /m "/flp:logfile=build.log;verbosity=normal"
           if ($LASTEXITCODE -ne 0) { Write-Error "Build failed: $LASTEXITCODE" }
 
       - name: Upload build log (always, for debugging)
