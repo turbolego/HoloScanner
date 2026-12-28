@@ -235,7 +235,7 @@ void StreamerPV::AppMain::SaveLatest()
 
     // depth raw uint16 LE mm
     auto depthBytes = ref new Platform::Array<uint8_t>((unsigned int)(shortSample->DepthMm->Length * 2));
-    for (int i = 0; i < shortSample->DepthMm->Length; ++i)
+    for (unsigned int i = 0; i < shortSample->DepthMm->Length; ++i)
     {
         uint16_t v = shortSample->DepthMm[i];
         depthBytes[i * 2 + 0] = (uint8_t)(v & 0xFF);
