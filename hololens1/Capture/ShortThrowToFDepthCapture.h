@@ -25,11 +25,6 @@ namespace HoloLensForCV
 
     private:
         bool SendToReceiver(const std::vector<uint8_t>& wire);
-        bool EncodeFrame(
-            Windows::Graphics::Imaging::SoftwareBitmap^ bitmap,
-            double fx, double fy, double cx, double cy,
-            const Windows::Foundation::Numerics::float4x4& frameToOrigin,
-            std::vector<uint8_t>& out);
 
         void Log(const std::wstring& msg);
 
