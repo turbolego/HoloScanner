@@ -1,0 +1,58 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio 14
+VisualStudioVersion = 14.0.23102.0
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "StreamerPV", "hololens1\Capture\StreamerPV.vcxproj", "{477E0656-4A58-44B8-AACF-909E925FF21F}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Debugging", "Shared\Debugging\Debugging.vcxproj", "{AD347424-7340-47CE-A979-2C7F2DF0EB38}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Graphics", "Shared\Graphics\Graphics.vcxproj", "{39CD08AE-9700-49CF-8616-18C20644416F}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "HoloLensForCV", "Shared\HoloLensForCV\HoloLensForCV.vcxproj", "{208C932D-A71E-4C67-A444-0697E9A4226E}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Holographic", "Shared\Holographic\Holographic.vcxproj", "{A1F9E48F-49E3-4F8C-AC48-2EFDBED4B873}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Io", "Shared\Io\Io.vcxproj", "{6E542043-C5D1-4850-B43E-E9295B640C2B}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Rendering", "Shared\Rendering\Rendering.vcxproj", "{421BB462-74F2-4831-9AB7-06B77E0A98B4}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Win32 = Debug|Win32
+		Release|Win32 = Release|Win32
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{477E0656-4A58-44B8-AACF-909E925FF21F}.{Debug}|Win32.ActiveCfg = Debug|Win32
+		{477E0656-4A58-44B8-AACF-909E925FF21F}.{Debug}|Win32.Build.0 = Debug|Win32
+		{477E0656-4A58-44B8-AACF-909E925FF21F}.{Release}|Win32.ActiveCfg = Release|Win32
+		{477E0656-4A58-44B8-AACF-909E925FF21F}.{Release}|Win32.Build.0 = Release|Win32
+		{AD347424-7340-47CE-A979-2C7F2DF0EB38}.{Debug}|Win32.ActiveCfg = Debug|Win32
+		{AD347424-7340-47CE-A979-2C7F2DF0EB38}.{Debug}|Win32.Build.0 = Debug|Win32
+		{AD347424-7340-47CE-A979-2C7F2DF0EB38}.{Release}|Win32.ActiveCfg = Release|Win32
+		{AD347424-7340-47CE-A979-2C7F2DF0EB38}.{Release}|Win32.Build.0 = Release|Win32
+		{39CD08AE-9700-49CF-8616-18C20644416F}.{Debug}|Win32.ActiveCfg = Debug|Win32
+		{39CD08AE-9700-49CF-8616-18C20644416F}.{Debug}|Win32.Build.0 = Debug|Win32
+		{39CD08AE-9700-49CF-8616-18C20644416F}.{Release}|Win32.ActiveCfg = Release|Win32
+		{39CD08AE-9700-49CF-8616-18C20644416F}.{Release}|Win32.Build.0 = Release|Win32
+		{208C932D-A71E-4C67-A444-0697E9A4226E}.{Debug}|Win32.ActiveCfg = Debug|Win32
+		{208C932D-A71E-4C67-A444-0697E9A4226E}.{Debug}|Win32.Build.0 = Debug|Win32
+		{208C932D-A71E-4C67-A444-0697E9A4226E}.{Release}|Win32.ActiveCfg = Release|Win32
+		{208C932D-A71E-4C67-A444-0697E9A4226E}.{Release}|Win32.Build.0 = Release|Win32
+		{A1F9E48F-49E3-4F8C-AC48-2EFDBED4B873}.{Debug}|Win32.ActiveCfg = Debug|Win32
+		{A1F9E48F-49E3-4F8C-AC48-2EFDBED4B873}.{Debug}|Win32.Build.0 = Debug|Win32
+		{A1F9E48F-49E3-4F8C-AC48-2EFDBED4B873}.{Release}|Win32.ActiveCfg = Release|Win32
+		{A1F9E48F-49E3-4F8C-AC48-2EFDBED4B873}.{Release}|Win32.Build.0 = Release|Win32
+		{6E542043-C5D1-4850-B43E-E9295B640C2B}.{Debug}|Win32.ActiveCfg = Debug|Win32
+		{6E542043-C5D1-4850-B43E-E9295B640C2B}.{Debug}|Win32.Build.0 = Debug|Win32
+		{6E542043-C5D1-4850-B43E-E9295B640C2B}.{Release}|Win32.ActiveCfg = Release|Win32
+		{6E542043-C5D1-4850-B43E-E9295B640C2B}.{Release}|Win32.Build.0 = Release|Win32
+		{421BB462-74F2-4831-9AB7-06B77E0A98B4}.{Debug}|Win32.ActiveCfg = Debug|Win32
+		{421BB462-74F2-4831-9AB7-06B77E0A98B4}.{Debug}|Win32.Build.0 = Debug|Win32
+		{421BB462-74F2-4831-9AB7-06B77E0A98B4}.{Release}|Win32.ActiveCfg = Release|Win32
+		{421BB462-74F2-4831-9AB7-06B77E0A98B4}.{Release}|Win32.Build.0 = Release|Win32
+	EndGlobalSection
+	GlobalSection(SolutionPlatforms) = preSolution
+		Debug|Win32 = Debug|Win32
+		Release|Win32 = Release|Win32
+	EndGlobalSection
+EndGlobal
