@@ -108,9 +108,9 @@ void StreamerPV::AppMain::ProcessFrame(HoloLensForCV::CaptureFrame^ frame)
             if (maxM < 0 || z > maxM) maxM = z;
             // transform camera->origin via pose (FrameToOrigin), then to meters
             // (manual transform using the WinRT float4x4 members; avoids DirectX type mismatch)
-            double wx = pose.M11*X + pose.M12*Y + pose.M13*Z + pose.M14;
-            double wy = pose.M21*X + pose.M22*Y + pose.M23*Z + pose.M24;
-            double wz = pose.M31*X + pose.M32*Y + pose.M33*Z + pose.M34;
+            double wx = pose.m11*X + pose.m12*Y + pose.m13*Z + pose.m14;
+            double wy = pose.m21*X + pose.m22*Y + pose.m23*Z + pose.m24;
+            double wz = pose.m31*X + pose.m32*Y + pose.m33*Z + pose.m34;
             pts.push_back(DirectX::XMFLOAT3((float)wx, (float)wy, (float)wz));
         }
     }
@@ -270,13 +270,13 @@ void StreamerPV::AppMain::SaveLatest()
                 auto p = shortSample->Pose;
                 std::wstring poseTxt = L"pose (4x4 row-major, camera->origin):
 " +
-                    std::to_wstring(p.M11)+L" "+std::to_wstring(p.M12)+L" "+std::to_wstring(p.M13)+L" "+std::to_wstring(p.M14)+L"
+                    std::to_wstring(p.m11)+L" "+std::to_wstring(p.m12)+L" "+std::to_wstring(p.m13)+L" "+std::to_wstring(p.m14)+L"
 " +
-                    std::to_wstring(p.M21)+L" "+std::to_wstring(p.M22)+L" "+std::to_wstring(p.M23)+L" "+std::to_wstring(p.M24)+L"
+                    std::to_wstring(p.m21)+L" "+std::to_wstring(p.m22)+L" "+std::to_wstring(p.m23)+L" "+std::to_wstring(p.m24)+L"
 " +
-                    std::to_wstring(p.M31)+L" "+std::to_wstring(p.M32)+L" "+std::to_wstring(p.M33)+L" "+std::to_wstring(p.M34)+L"
+                    std::to_wstring(p.m31)+L" "+std::to_wstring(p.m32)+L" "+std::to_wstring(p.m33)+L" "+std::to_wstring(p.m34)+L"
 " +
-                    std::to_wstring(p.M41)+L" "+std::to_wstring(p.M42)+L" "+std::to_wstring(p.M43)+L" "+std::to_wstring(p.M44)+L"
+                    std::to_wstring(p.m41)+L" "+std::to_wstring(p.m42)+L" "+std::to_wstring(p.m43)+L" "+std::to_wstring(p.m44)+L"
 ";
 
                 auto jsonBytes = ref new Platform::Array<uint8_t>((unsigned int)(json.size() * 2));
