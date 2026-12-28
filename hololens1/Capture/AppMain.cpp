@@ -224,19 +224,6 @@ concurrency::task<T> AwaitOp(Windows::Foundation::IAsyncOperation<T>^ op)
     return tcs.Task();
 }
 
-template <typename T>
-concurrency::task<T> AwaitAction(Windows::Foundation::IAsyncAction^ op)
-{
-    concurrency::task_completion_source<T> tcs;
-    op.Completed([tcs](Windows::Foundation::IAsyncAction^ operation, Windows::Foundation::AsyncStatus status)
-    {
-        if (status == Windows::Foundation::AsyncStatus::Completed)
-            tcs.SetResult(T());
-        else
-            tcs.SetException(ref new Platform::Exception(L"WinRT async action did not complete successfully"));
-    });
-    return tcs.Task();
-}
 
 void StreamerPV::AppMain::SaveLatest()
 {
