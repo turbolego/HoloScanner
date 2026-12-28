@@ -9,7 +9,7 @@
 
 namespace Rendering
 {
-    public ref class PointCloudRenderer sealed
+    class PointCloudRenderer   // native C++ (uses std::/ComPtr/native DeviceResources)
     {
     public:
         PointCloudRenderer(const std::shared_ptr<Graphics::DeviceResources>& deviceResources);
@@ -32,7 +32,7 @@ namespace Rendering
         Microsoft::WRL::ComPtr<ID3D11Buffer> _modelConstantBuffer;
         Microsoft::WRL::ComPtr<ID3D11Buffer> _pointBuffer;
         Microsoft::WRL::ComPtr<ID3D11VertexShader> _vsNoGs;   // VPRT path (no GS)
-        Graphics::DeviceResources^ _deviceResources;
+        std::shared_ptr<Graphics::DeviceResources> _deviceResources;
         int _pointCount = 0;
         bool _resourcesCreated = false;
         DirectX::XMFLOAT4X4 _model = DirectX::XMFLOAT4X4(1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1);
