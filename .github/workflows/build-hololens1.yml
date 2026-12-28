@@ -2,7 +2,8 @@ name: Build HoloScanner HoloLens 1 (UWP x86)
 
 # Builds the actual HoloScanner StreamerPV C++/CX UWP app (x86/AppContainer) for
 # Microsoft HoloLens 1, signs it with a throw-away self-signed certificate, and
-# uploads the .appxupload/.appx + framework dependencies + install scripts.
+# attaches the .appx (sideload) + .appxupload (Store) + framework dependencies +
+# install scripts to a GitHub Release. No zip wrapper: the .appx is a direct asset.
 # The Windows 10 VM does NOT build — it only downloads/installs/runs this package.
 # No secrets are required: a fresh self-signed cert is generated per run.
 #
@@ -11,9 +12,9 @@ name: Build HoloScanner HoloLens 1 (UWP x86)
 # 17134 SDK URLs return stubs in CI and the v141 component is not offered by the VS
 # installer), so the build uses the runner's preinstalled v143/19041.
 #
-# On workflow_dispatch this job ALSO creates a GitHub Release containing the
-# self-signed-signed package (zip bundle + .appxupload/.appx/.appxsym + deps +
-# install scripts) and release notes. The private signing key is never published.
+# On workflow_dispatch this job ALSO creates a GitHub Release whose description
+# links the direct .appx download (mirrors HololensSatelliteViewer releases). The
+# private signing key is never published.
 
 on:
   push:
@@ -114,44 +115,27 @@ jobs:
             hololens1/Capture/AppPackages/**/Add-AppDevPackage.ps1
           if-no-files-found: warn
 
-      - name: Build release zip (sideload bundle)
-        if: github.event_name == 'workflow_dispatch'
-        shell: powershell
-        run: |
-          $pkg = "hololens1/Capture/AppPackages"
-          $zip = "$env:GITHUB_WORKSPACE\HoloScanner_StreamerPV_HoloLens1_x86_Test.zip"
-          if (Test-Path $zip) { Remove-Item $zip -Force }
-          Compress-Archive -Path "$pkg\*" -DestinationPath $zip -Force
-          Write-Output "Created $zip"
-
-      - name: Create GitHub Release
+      - name: Create GitHub Release (appx as direct asset, no zip)
         if: github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: hololens1-v143-19041-${{ github.sha }}
           name: HoloScanner HoloLens 1 (build ${{ github.sha }})
           body: |
-            Built by GitHub Actions on branch `${{ github.ref_name }}` for commit `${{ github.sha }}`.
+            Sideload package release for HoloLens (HoloScanner / StreamerPV).
 
-            Signed with a per-run self-signed code-signing certificate (subject `CN=6B1C2D3E-4F5A-4B6C-8D7E-9F0A1B2C3D4E`) for sideloading on Microsoft HoloLens 1 (x86 AppContainer). The private key is generated in-run and deleted after signing — it is NOT published with this release.
+            Direct .appx download: [StreamerPV_1.0.0.0_Win32.appx](https://github.com/${{ github.repository }}/releases/download/hololens1-v143-19041-${{ github.sha }}/StreamerPV_1.0.0.0_Win32.appx)
 
-            **Contents**
-            - `HoloScanner_StreamerPV_HoloLens1_x86_Test.zip` — full package bundle (.appxupload/.appx/.appxsym + VCLibs dependencies + Install.ps1 + Add-AppDevPackage.ps1)
-            - `StreamerPV_1.0.0.0_Win32.appxupload` / `.appx` / `.appxsym` — the signed package
-            - `Dependencies/**` — framework dependencies (e.g. VCLibs x86/ARM/ARM64/x64)
-            - `Install.ps1`, `Add-AppDevPackage.ps1` — sideload/install helpers
+            Signed with a per-run self-signed code-signing certificate (subject CN=6B1C2D3E-4F5A-4B6C-8D7E-9F0A1B2C3D4E) for sideloading on Microsoft HoloLens 1 (x86 AppContainer). The private key is generated in-run and deleted after signing — it is NOT published with this release.
 
-            **Sideloading (HoloLens 1)**
-            1. Run `Add-AppDevPackage.ps1` (or Install.ps1) on the emulator/device to trust the self-signed dev certificate (not a Store cert).
-            2. Launch **CV: StreamerPV** from the app list.
+            Microsoft Store submission continues to use the .appxupload package.
+
+            Sideloading (HoloLens 1): run `Add-AppDevPackage.ps1` (or `Install.ps1`) to trust the self-signed dev certificate (not a Store cert), then launch **CV: StreamerPV** from the app list.
 
             Note: HoloLens 1 is a legacy platform; this build is for sideloading/testing.
           files: |
-            HoloScanner_StreamerPV_HoloLens1_x86_Test.zip
-            hololens1/Capture/AppPackages/**/*.appxupload
             hololens1/Capture/AppPackages/**/*.appx
-            hololens1/Capture/AppPackages/**/*.appxsym
-            hololens1/Capture/AppPackages/**/Dependencies/**/*
+            hololens1/Capture/AppPackages/**/*.appxupload
             hololens1/Capture/AppPackages/**/Install.ps1
             hololens1/Capture/AppPackages/**/Add-AppDevPackage.ps1
           prerelease: false
