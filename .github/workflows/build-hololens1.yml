@@ -6,8 +6,10 @@ name: Build HoloScanner HoloLens 1 (UWP x86)
 # The Windows 10 VM does NOT build — it only downloads/installs/runs this package.
 # No secrets are required: a fresh self-signed cert is generated per run.
 #
-# Toolchain: the intended HoloLens 1 config — VS v141 toolset + Windows SDK 17134
-# (the SDK the StreamerPV manifest/targets pin). These are installed on the runner.
+# Toolchain: VS 2022 v143 toolset + Windows SDK 19041 (preinstalled on the runner).
+# The upstream v141/17134 toolchain is not installable on hosted runners here (the
+# 17134 SDK URLs return stubs in CI and the v141 component is not offered by the VS
+# installer), so the build uses the runner's preinstalled v143/19041.
 
 on:
   push:
@@ -27,32 +29,6 @@ jobs:
 
       - name: Setup MSBuild
         uses: microsoft/setup-msbuild@v2
-
-      - name: Install v141 toolset + UWP v141 (intended HL1 toolchain; SDK 19041 preinstalled on runner)
-        shell: powershell
-        run: |
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          if (-not (Test-Path $vswhere)) { Write-Error "vswhere.exe not found"; exit 1 }
-          $vsPath = & $vswhere -latest -products * -property installationPath
-          Write-Output "VS: $vsPath"
-          $installerDir = "C:\Program Files (x86)\Microsoft Visual Studio\Installer"
-          $installer = Join-Path $installerDir "vs_installer.exe"
-          if (-not (Test-Path $installer)) { $installer = Join-Path $installerDir "vs\_installer.exe" }
-          if (-not (Test-Path $installer)) { Write-Error "VS installer not found in $installerDir"; exit 1 }
-          Write-Output "Installer: $installer"
-          # v141 C++ toolset + UWP v141 targets + UWP MSBuild targets (SDK 19041 is
-          # preinstalled on the runner; 17134 is not downloadable on hosted runners).
-          & $installer modify `
-            --installPath "$vsPath" `
-            --add Microsoft.VisualStudio.Component.VC.v141.x86.x64 `
-            --add Microsoft.VisualStudio.ComponentGroup.UWP.VC.v141 `
-            --add Microsoft.VisualStudio.ComponentGroup.UWP.MSBuild `
-            --quiet --norestart --force
-          if ($LASTEXITCODE -notin @(0, 3010)) { Write-Error "VS modify failed: $LASTEXITCODE"; exit $LASTEXITCODE }
-          # Confirm v141 toolset is present
-          $v141 = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.v141.x86.x64 -property installationPath
-          if (-not $v141) { Write-Error "v141 toolset not installed"; exit 1 }
-          Write-Output "v141 toolset verified at $v141"
 
       - name: NuGet restore
         shell: powershell
@@ -84,7 +60,7 @@ jobs:
           msbuild HoloScannerHL1.sln /t:Build `
             /p:Configuration=Release `
             /p:Platform=Win32 `
-            /p:PlatformToolset=v141 `
+            /p:PlatformToolset=v143 `
             /p:WindowsTargetPlatformVersion=10.0.19041.0 `
             /m "/flp:logfile=build.log;verbosity=normal"
           if ($LASTEXITCODE -ne 0) { Write-Error "Build failed: $LASTEXITCODE" }
@@ -92,7 +68,7 @@ jobs:
           msbuild hololens1\Capture\StreamerPV.vcxproj /t:Publish `
             /p:Configuration=Release `
             /p:Platform=Win32 `
-            /p:PlatformToolset=v141 `
+            /p:PlatformToolset=v143 `
             /p:WindowsTargetPlatformVersion=10.0.19041.0 `
             /p:SolutionDir="$env:GITHUB_WORKSPACE\" `
             /p:AppxBundle=Never `
