@@ -78,7 +78,7 @@ jobs:
         shell: powershell
         run: |
           msbuild HoloScannerHL1.sln `
-            /t:Publish `
+            /t:Build /t:Publish `
             /p:Configuration=Release `
             /p:Platform=Win32 `
             /p:PlatformToolset=v143 `
