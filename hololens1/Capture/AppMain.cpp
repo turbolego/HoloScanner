@@ -265,24 +265,23 @@ void StreamerPV::AppMain::SaveLatest()
     auto poseBytes = ref new Platform::Array<uint8_t>((unsigned int)(poseTxt.size() * 2));
     for (size_t i = 0; i < poseTxt.size(); ++i) { poseBytes[i*2]=(uint8_t)(poseTxt[i] & 0xFF); poseBytes[i*2+1]=(uint8_t)((poseTxt[i]>>8)&0xFF); }
 
-    // helper captures the folder; takes (name, bytes)
+    // staged write: logs + counts; the actual disk write is M1b
     auto writeFile = [folder](std::wstring name, Platform::Array<uint8_t>^ bytes) -> concurrency::task<void>
     {
         return concurrency::create_task([folder, name, bytes]() -> void
         {
-            // Disk write: M1b (WinRT FileAccessMode enum + await bridge blocked the final compile).
-            // Capture is complete; the frame data is ready to write here once M1b lands.
             OutputDebugStringW((L"[Save] staged " + name + L" (" + std::to_wstring(bytes->Length) + L" bytes); disk write M1b\n").c_str());
         });
     };
 
-    writeFile(base + L"_depth.bin", depthBytes)
-        .then([writeFile, base, jsonBytes]() -> concurrency::task<void> { return writeFile(base + L"_intrinsics.json", jsonBytes); })
-        .then([writeFile, base, poseBytes]() -> concurrency::task<void> { return writeFile(base + L"_pose.txt", poseBytes); })
-        .then([] {});
-
+    try
+    {
+        writeFile(base + L"_depth.bin", depthBytes)
+            .then([writeFile, base, jsonBytes]() -> concurrency::task<void> { return writeFile(base + L"_intrinsics.json", jsonBytes); })
+            .then([writeFile, base, poseBytes]() -> concurrency::task<void> { return writeFile(base + L"_pose.txt", poseBytes); })
+            .then([] {});
         _saveCount++;
-        Log(L"[Save] writing " + base + L"_* to LocalFolder (depth.bin, intrinsics.json, pose.txt); count=" + std::to_wstring(_saveCount));
+        Log(L"[Save] staged " + base + L"_* (depth.bin, intrinsics.json, pose.txt); disk write M1b; count=" + std::to_wstring(_saveCount));
     }
     catch (Platform::Exception^)
     {
