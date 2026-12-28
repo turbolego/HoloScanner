@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <pplawait.h>
 //*********************************************************
 // HoloScanner HL1 — standalone scanner (M1). No network / no PC streaming.
 // Captures depth (+ IR, optional long-throw) on-device; renders depth image + point cloud;
@@ -249,23 +250,22 @@ void StreamerPV::AppMain::SaveLatest()
     // helper captures the folder; takes (name, bytes)
     auto writeFile = [folder](Platform::String^ name, Platform::Array<uint8_t>^ bytes) -> concurrency::task<void>
     {
-        auto t = concurrency::create_task(folder->CreateFileAsync(name, Windows::Storage::CreationCollisionOption::ReplaceExisting));
-        t = t.then([bytes](concurrency::task<Windows::Storage::StorageFile^> ft) -> concurrency::task<void>
-        {
-            return concurrency::create_task(ft.get()->OpenAsync(Windows::Storage::FileAccessMode::Write))
-                .then([bytes](concurrency::task<Windows::Storage::Streams::IRandomAccessStream^> st) -> concurrency::task<void>
-                {
-                    auto stream = st.get();
-                    auto writer = ref new Windows::Storage::Streams::DataWriter(stream);
-                    writer->WriteBytes(bytes);
-                    return concurrency::create_task(writer->StoreAsync())
-                        .then([writer, stream](concurrency::task<unsigned int>) -> concurrency::task<void>
-                        {
-                            return concurrency::create_task(writer->FlushAsync()).then([]() {});
-                        });
-                });
-        });
-        return t;
+        return concurrency::create_task(folder->CreateFileAsync(name, Windows::Storage::CreationCollisionOption::ReplaceExisting))
+            .then([bytes](concurrency::task<Windows::Storage::StorageFile^> ft) -> concurrency::task<void>
+            {
+                return concurrency::create_task(ft.get()->OpenAsync(Windows::Storage::FileAccessMode::Write))
+                    .then([bytes](concurrency::task<Windows::Storage::Streams::IRandomAccessStream^> st) -> concurrency::task<void>
+                    {
+                        auto stream = st.get();
+                        auto writer = ref new Windows::Storage::Streams::DataWriter(stream);
+                        writer->WriteBytes(bytes);
+                        return concurrency::create_task(writer->StoreAsync())
+                            .then([writer, stream](concurrency::task<unsigned int>) -> concurrency::task<void>
+                            {
+                                return concurrency::create_task(writer->FlushAsync()).then([]() {});
+                            });
+                    });
+            });
     };
 
     writeFile(base + L"_depth.bin", depthBytes)
