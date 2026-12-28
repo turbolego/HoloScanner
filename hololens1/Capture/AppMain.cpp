@@ -14,10 +14,10 @@
 //*********************************************************
 #include "pch.h"
 #include "AppMain.h"
+#include "Io/BufferHelpers.h"
 #include "Rendering/PointCloudRenderer.h"
 
 #include <wincodec.h>
-#include <windows.storage.streams.h>
 #include <string>
 #include <vector>
 #include <chrono>
@@ -269,16 +269,12 @@ void StreamerPV::AppMain::SaveLatest()
         return b;
     };
 
-    // IBuffer from a byte array (needed by FileIO.WriteBufferAsync for the binary depth).
-    // IBufferByteAccess is an ABI interface (not in the C++/CX projection), so use ABI:: + the ABI header.
+    // IBuffer from a byte array, via the project Io helper (does the IBuffer->data cast internally).
     auto makeBuffer = [](Platform::Array<uint8_t>^ bytes) -> Windows::Storage::Streams::IBuffer^
     {
         auto buf = ref new Windows::Storage::Streams::Buffer(bytes->Length);
-        auto access = reinterpret_cast<ABI::Windows::Storage::Streams::IBufferByteAccess^>(buf);
-        unsigned char* ptr = nullptr;
-        access->Buffer(&ptr);
-        for (unsigned int k = 0; k < bytes->Length; ++k) ptr[k] = bytes->Data[k];
-        access->Release();
+        uint8_t* p = Io::GetTypedPointerToIBuffer<uint8_t>(buf);
+        for (unsigned int k = 0; k < bytes->Length; ++k) p[k] = bytes->Data[k];
         return buf;
     };
 
