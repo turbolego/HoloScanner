@@ -247,7 +247,7 @@ void StreamerPV::AppMain::SaveLatest()
     auto writeFile = [folder](Platform::String^ name, Platform::Array<uint8_t>^ bytes) -> concurrency::task<void>
     {
         return concurrency::create_task([folder, name, bytes]() { return folder->CreateFileAsync(name, Windows::Storage::CreationCollisionOption::ReplaceExisting); })
-            .then([bytes](concurrency::task<Windows::Storage::StorageFile^> t) { return t.get()->OpenAsync(Windows::Storage::FileAccessMode::Write); })
+            .then([fileTask](concurrency::task<Windows::Storage::StorageFile^> fileTask) { return concurrency::create_task(fileTask.get()->OpenAsync(Windows::Storage::FileAccessMode::Write)); })
             .then([bytes](concurrency::task<Windows::Storage::Streams::IRandomAccessStream^> t2) {
                 auto stream = t2.get();
                 auto writer = ref new Windows::Storage::Streams::DataWriter(stream);
