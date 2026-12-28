@@ -32,7 +32,11 @@ jobs:
           if (-not (Test-Path $vswhere)) { Write-Error "vswhere.exe not found"; exit 1 }
           $vsPath = & $vswhere -latest -products * -property installationPath
           Write-Output "VS: $vsPath"
-          $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vs\_installer.exe"
+          $installerDir = "C:\Program Files (x86)\Microsoft Visual Studio\Installer"
+          $installer = Join-Path $installerDir "vs_installer.exe"
+          if (-not (Test-Path $installer)) { $installer = Join-Path $installerDir "vs\_installer.exe" }
+          if (-not (Test-Path $installer)) { Write-Error "VS installer not found in $installerDir"; exit 1 }
+          Write-Output "Installer: $installer"
           # Windows 10 SDK 17134 (the SDK the StreamerPV manifest/target pins) and the
           # UWP MSBuild targets needed for C++/CX AppContainer packaging. The C++ compiler
           # (v143) ships with the windows-2022 image; we target the 17134 SDK.
