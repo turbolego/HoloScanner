@@ -328,6 +328,7 @@ void StreamerPV::AppMain::OnUpdate(
     _In_ Windows::Graphics::Holographic::HolographicFrame^ holographicFrame,
     _In_ const Graphics::StepTimer& stepTimer)
 {
+    (void)stepTimer;
     if (_depthCapture != nullptr)
     {
         auto frame = _depthCapture->TakeFrame();
