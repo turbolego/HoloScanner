@@ -78,9 +78,9 @@ void PointCloudRenderer::CreateDeviceDependentResources()
     std::wstring log;
 
     ID3DBlob* vsBlob = nullptr; ID3DBlob* psBlob = nullptr; ID3DBlob* gsBlob = nullptr;
-    bool ok = CompileBlob(device.Get(), kPointVS, "vs_5_0", "pointVS", &vsBlob, log);
-    ok = ok && CompileBlob(device.Get(), kPointPS, "ps_5_0", "pointPS", &psBlob, log);
-    ok = ok && CompileBlob(device.Get(), kPointGS, "gs_5_0", "pointGS", &gsBlob, log);
+    bool ok = CompileBlob(device, kPointVS, "vs_5_0", "pointVS", &vsBlob, log);
+    ok = ok && CompileBlob(device, kPointPS, "ps_5_0", "pointPS", &psBlob, log);
+    ok = ok && CompileBlob(device, kPointGS, "gs_5_0", "pointGS", &gsBlob, log);
     if (!ok)
     {
         // log via debug output

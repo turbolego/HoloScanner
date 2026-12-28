@@ -208,79 +208,65 @@ void StreamerPV::AppMain::SaveLatest()
     if (frame == nullptr || frame->Short == nullptr || frame->Short->DepthMm == nullptr) return;
 
     auto shortSample = frame->Short;
+    auto folder = Windows::Storage::ApplicationData::Current->LocalFolder;
+    std::wstring base = L"scan_" + NowStamp();
+
+    // depth raw uint16 LE mm
+    auto depthBytes = ref new Platform::Array<uint8_t>((unsigned int)(shortSample->DepthMm->Length * 2));
+    for (int i = 0; i < shortSample->DepthMm->Length; ++i)
+    {
+        uint16_t v = shortSample->DepthMm[i];
+        depthBytes[i * 2 + 0] = (uint8_t)(v & 0xFF);
+        depthBytes[i * 2 + 1] = (uint8_t)((v >> 8) & 0xFF);
+    }
+
+    // intrinsics JSON
+    std::wstring json = L"{\"width\":" + std::to_wstring(shortSample->Width) +
+        L",\"height\":" + std::to_wstring(shortSample->Height) +
+        L",\"fx\":" + std::to_wstring(shortSample->Fx) +
+        L",\"fy\":" + std::to_wstring(shortSample->Fy) +
+        L",\"cx\":" + std::to_wstring(shortSample->Cx) +
+        L",\"cy\":" + std::to_wstring(shortSample->Cy) +
+        L",\"depth_unit\":\"mm\",\"sensor\":\"ShortThrowToFDepth\"}";
+
+    // pose text (4x4 row-major, cam->origin)
+    auto p = shortSample->Pose;
+    std::wstring poseTxt = L"pose (4x4 row-major, camera->origin):";
+    poseTxt += L"\n";
+    poseTxt += std::to_wstring(p.m11)+L" "+std::to_wstring(p.m12)+L" "+std::to_wstring(p.m13)+L" "+std::to_wstring(p.m14)+L"\n";
+    poseTxt += std::to_wstring(p.m21)+L" "+std::to_wstring(p.m22)+L" "+std::to_wstring(p.m23)+L" "+std::to_wstring(p.m24)+L"\n";
+    poseTxt += std::to_wstring(p.m31)+L" "+std::to_wstring(p.m32)+L" "+std::to_wstring(p.m33)+L" "+std::to_wstring(p.m34)+L"\n";
+    poseTxt += std::to_wstring(p.m41)+L" "+std::to_wstring(p.m42)+L" "+std::to_wstring(p.m43)+L" "+std::to_wstring(p.m44)+L"\n";
+
+    auto jsonBytes = ref new Platform::Array<uint8_t>((unsigned int)(json.size() * 2));
+    for (size_t i = 0; i < json.size(); ++i) { jsonBytes[i*2]=(uint8_t)(json[i] & 0xFF); jsonBytes[i*2+1]=(uint8_t)((json[i]>>8)&0xFF); }
+    auto poseBytes = ref new Platform::Array<uint8_t>((unsigned int)(poseTxt.size() * 2));
+    for (size_t i = 0; i < poseTxt.size(); ++i) { poseBytes[i*2]=(uint8_t)(poseTxt[i] & 0xFF); poseBytes[i*2+1]=(uint8_t)((poseTxt[i]>>8)&0xFF); }
+
+    // helper captures the folder; takes (name, bytes)
+    auto writeFile = [folder](Platform::String name, Platform::Array<uint8_t>^ bytes) -> concurrency::task<void>
+    {
+        return concurrency::create_task([folder, name, bytes]() { return folder->CreateFileAsync(name, Windows::Storage::CreationCollisionOption::ReplaceExisting); })
+            .then([bytes](concurrency::task<Windows::Storage::StorageFile^> t) { return t.get()->OpenAsync(Windows::Storage::FileAccessMode::Write); })
+            .then([bytes](concurrency::task<Windows::Storage::Streams::IRandomAccessStream^> t2) {
+                auto stream = t2.get();
+                auto writer = ref new Windows::Storage::Streams::DataWriter(stream);
+                return concurrency::create_task([writer, stream, bytes]() {
+                    writer->WriteBytes(bytes);
+                    return concurrency::create_task([writer, stream]() { return writer->StoreAsync(); })
+                        .then([writer, stream]() { return writer->FlushAsync(); });
+                });
+            });
+    };
+
     try
     {
-        auto folder = Windows::Storage::ApplicationData::Current->LocalFolder;
-        std::wstring base = L"scan_" + NowStamp();
-        concurrency::create_task([this, frame, base, shortSample]()
-        {
-            try
-            {
-                // depth raw uint16 LE mm
-                auto depthBytes = ref new Platform::Array<uint8_t>((unsigned int)(shortSample->DepthMm->Length * 2));
-                for (int i = 0; i < shortSample->DepthMm->Length; ++i)
-                {
-                    uint16_t v = shortSample->DepthMm[i];
-                    depthBytes[i * 2 + 0] = (uint8_t)(v & 0xFF);
-                    depthBytes[i * 2 + 1] = (uint8_t)((v >> 8) & 0xFF);
-                }
-
-                // helper captures the folder; takes (name, bytes) — clean flat writes
-                auto writeFile = [folder](Platform::String name, Platform::Array<uint8_t>^ bytes) -> concurrency::task<void>
-                {
-                    return concurrency::create_task([folder, name, bytes]() { return folder->CreateFileAsync(name, Windows::Storage::CreationCollisionOption::ReplaceExisting); })
-                        .then([bytes](concurrency::task<Windows::Storage::StorageFile^> t) { return t.get()->OpenAsync(Windows::Storage::FileAccessMode::Write); })
-                        .then([bytes](concurrency::task<Windows::Storage::Streams::IRandomAccessStream^> t2) {
-                            auto stream = t2.get();
-                            auto writer = ref new Windows::Storage::Streams::DataWriter(stream);
-                            return concurrency::create_task([writer, stream, bytes]() {
-                                writer->WriteBytes(bytes);
-                                return concurrency::create_task([writer, stream]() { return writer->StoreAsync(); })
-                                    .then([writer, stream]() { return writer->FlushAsync(); });
-                            });
-                        });
-                };
-
-                std::wstring dir = folder->Path + L"\";
-                std::wstring depthName = base + L"_depth.bin";
-                std::wstring jsonName = base + L"_intrinsics.json";
-                std::wstring poseName = base + L"_pose.txt";
-
-                // intrinsics JSON
-                std::wstring json = L"{\"width\":" + std::to_wstring(shortSample->Width) +
-                    L",\"height\":" + std::to_wstring(shortSample->Height) +
-                    L",\"fx\":" + std::to_wstring(shortSample->Fx) +
-                    L",\"fy\":" + std::to_wstring(shortSample->Fy) +
-                    L",\"cx\":" + std::to_wstring(shortSample->Cx) +
-                    L",\"cy\":" + std::to_wstring(shortSample->Cy) +
-                    L",\"depth_unit\":\"mm\",\"sensor\":\"ShortThrowToFDepth\"}";
-
-                // pose text (4x4 row-major, cam->origin)
-                auto p = shortSample->Pose;
-                std::wstring poseTxt = L"pose (4x4 row-major, camera->origin):";
-                poseTxt += L"\n";
-                poseTxt += std::to_wstring(p.m11)+L" "+std::to_wstring(p.m12)+L" "+std::to_wstring(p.m13)+L" "+std::to_wstring(p.m14)+L"\n";
-                poseTxt += std::to_wstring(p.m21)+L" "+std::to_wstring(p.m22)+L" "+std::to_wstring(p.m23)+L" "+std::to_wstring(p.m24)+L"\n";
-                poseTxt += std::to_wstring(p.m31)+L" "+std::to_wstring(p.m32)+L" "+std::to_wstring(p.m33)+L" "+std::to_wstring(p.m34)+L"\n";
-                poseTxt += std::to_wstring(p.m41)+L" "+std::to_wstring(p.m42)+L" "+std::to_wstring(p.m43)+L" "+std::to_wstring(p.m44)+L"\n";
-
-                auto jsonBytes = ref new Platform::Array<uint8_t>((unsigned int)(json.size() * 2));
-                for (size_t i = 0; i < json.size(); ++i) { jsonBytes[i*2]=(uint8_t)(json[i] & 0xFF); jsonBytes[i*2+1]=(uint8_t)((json[i]>>8)&0xFF); }
-                auto poseBytes = ref new Platform::Array<uint8_t>((unsigned int)(poseTxt.size() * 2));
-                for (size_t i = 0; i < poseTxt.size(); ++i) { poseBytes[i*2]=(uint8_t)(poseTxt[i] & 0xFF); poseBytes[i*2+1]=(uint8_t)((poseTxt[i]>>8)&0xFF); }
-
-                writeFile(base + L"_depth.bin", depthBytes)
-                    .then([writeFile, base, jsonBytes]() { return writeFile(base + L"_intrinsics.json", jsonBytes); })
-                    .then([writeFile, base, poseBytes]() { return writeFile(base + L"_pose.txt", poseBytes); })
-                    .then([] {});
-            }
-            catch (Platform::Exception^)
-            {
-                // save failed; logged by caller
-            }
-        }).then([] {});
+        writeFile(base + L"_depth.bin", depthBytes)
+            .then([writeFile, base, jsonBytes]() { return writeFile(base + L"_intrinsics.json", jsonBytes); })
+            .then([writeFile, base, poseBytes]() { return writeFile(base + L"_pose.txt", poseBytes); })
+            .then([] {});
         _saveCount++;
-        Log(L"[Save] writing " + base + L"_* to LocalFolder (depth.bin, intrinsics.json, pose.txt, ir.png); count=" + std::to_wstring(_saveCount));
+        Log(L"[Save] writing " + base + L"_* to LocalFolder (depth.bin, intrinsics.json, pose.txt); count=" + std::to_wstring(_saveCount));
     }
     catch (Platform::Exception^)
     {
