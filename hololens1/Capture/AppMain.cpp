@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 #include <pplawait.h>
+#include <windows.h>
 #include <fileapi.h>
 //*********************************************************
 // HoloScanner HL1 — standalone scanner (M1). No network / no PC streaming.
@@ -253,7 +254,7 @@ void StreamerPV::AppMain::SaveLatest()
     {
         return concurrency::create_task([folder, name, bytes]() -> void
         {
-            std::wstring path = std::wstring(folder->Path->Data()) + L"\" + name;
+            std::wstring path = std::wstring(folder->Path->Data()) + L"\\" + name;
             HANDLE h = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
             if (h == INVALID_HANDLE_VALUE) return;
             DWORD written = 0;
