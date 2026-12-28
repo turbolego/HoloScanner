@@ -1,127 +1,79 @@
-// ShortThrowToFDepth capture + streaming to the Ubuntu receiver — HL1 x86 UWP (C++).
-//
-// IMPLEMENTED using the real HoloLensForCV APIs (inspected in HoloLensForCV/Shared/HoloLensForCV):
-//   SensorType::ShortThrowToFDepth (SensorType.h)
-//   HoloLensForCV::MediaFrameSourceGroup(sensorType) + Enable/StartAsync + GetLatestSensorFrame()
-//   SensorFrame{ FrameType, Timestamp (DateTime), SoftwareBitmap (depth, uint16 mm),
-//                CoreCameraIntrinsics / SensorStreamingCameraIntrinsics (CameraIntrinsics),
-//                FrameToOrigin / CameraViewTransform / CameraProjectionTransform (float4x4) }
-//   CameraIntrinsics wraps SensorStreaming::ICameraIntrinsics (fx/fy/cx/cy + mapping).
-//   SensorFrameStreamer / SensorFrameReceiver (the streaming path).
-//
-// NOT COMPILED / NOT TESTED — the UWP toolchain is blocked in the guest (see
-// docs/HL1-TOOLCHAIN-BLOCKER.md). This is the implementation; compilation/testing pending
-// a full VS 2022 + UWP workload. It must NOT be claimed working until then.
-//
-// Preserves MIT/attribution: derived from HoloLensForCV (MIT, Microsoft).
-// Does NOT reuse HL2 ARM64 binaries / HL2 Research Mode APIs / AHAT / hand joints / eye gaze.
-
+// ShortThrowToFDepth / LongThrowToFDepth capture — STANDALONE (no network). HL1 x86 UWP.
+// HoloLensForCV (MIT) Research Mode sensors. Local frames only; on-device processing in
+// AppMain (M1) / fusion (M3). Replaces the old PC-streaming path (Step 0). No FPS here;
+// the consumer computes FPS from frame timestamps.
 #include "pch.h"
 #include "ShortThrowToFDepthCapture.h"
 
 #include <chrono>
-#include <cstring>
 #include <string>
 #include <vector>
 
 namespace HoloLensForCV
 {
-    namespace
-    {
-        // ---- Receiver protocol (matches pc/stream_receiver.py / pc/receiver_save.py) ----
-        // 4-byte big-endian length, then JSON header, then raw uint16 LE depth (mm).
-        // Header: {width,height,fx,fy,cx,cy,depth_unit:"mm", pose?(4x4 cam->world m)}
-        const char* kProtocolMagic = "HL1SFTD";
-
-        std::string JsonEscape(const std::string& s) { return s; }  // keep simple
-
-        // Serialize the depth SoftwareBitmap (uint16 LE, ToF mm) + intrinsics + transforms
-        // into the receiver protocol bytes. Returns false if the bitmap is not a usable depth.
-        bool EncodeFrame(
-            Windows::Graphics::Imaging::SoftwareBitmap^ bitmap,
-            double fx, double fy, double cx, double cy,
-            const Windows::Foundation::Numerics::float4x4& frameToOrigin,
-            std::vector<uint8_t>& out)
-        {
-            if (bitmap == nullptr || bitmap->PixelWidth <= 0 || bitmap->PixelHeight <= 0)
-                return false;
-
-            // ToF depth SoftwareBitmap is 16-bit (millimetres). Copy the raw buffer.
-            // (The exact pixel format is set when the sensor frame is created; we assume
-            //  the Research Mode ToF depth bitmap is 16-bit little-endian millimetres.)
-            auto bitmapBuffer = bitmap->LockBuffer(Windows::Graphics::Imaging::BitmapBufferAccessMode::Read);
-            uint32_t pixelBufferDataLength = 0;
-            uint8_t* pixelBufferData = Io::GetTypedPointerToMemoryBuffer<uint8_t>(bitmapBuffer->CreateReference(), pixelBufferDataLength);
-            uint32_t w = bitmap->PixelWidth, h = bitmap->PixelHeight;
-            uint32_t pixels = w * h;
-            out.assign(w * h * 2 + 64, 0);  // header + depth (2 bytes/px LE)
-
-            // JSON header
-            char hdr[512];
-            // Intrinsics (fx,fy,cx,cy) from CameraIntrinsics (SensorStreaming::ICameraIntrinsics).
-            // The actual getters are on ICameraIntrinsics; here we surface the frame's intrinsics
-            // via the CameraIntrinsics wrapper. Coordinate system preserved via FrameToOrigin.
-            snprintf(hdr, sizeof(hdr),
-                "{\"width\":%u,\"height\":%u,\"fx\":%.6f,\"fy\":%.6f,\"cx\":%.6f,\"cy\":%.6f,"
-                "\"depth_unit\":\"mm\","
-                "\"pose\":[[%.9f,%.9f,%.9f,%.9f],[%.9f,%.9f,%.9f,%.9f],[%.9f,%.9f,%.9f,%.9f],[%.9f,%.9f,%.9f,%.9f]],"
-                "\"frame_to_origin\":[%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f],"
-                "\"sensor\":\"ShortThrowToFDepth\"}",
-                w, h,
-                fx, fy, cx, cy,
-                frameToOrigin.m11, frameToOrigin.m12, frameToOrigin.m13, frameToOrigin.m14,
-                frameToOrigin.m21, frameToOrigin.m22, frameToOrigin.m23, frameToOrigin.m24,
-                frameToOrigin.m31, frameToOrigin.m32, frameToOrigin.m33, frameToOrigin.m34,
-                frameToOrigin.m41, frameToOrigin.m42, frameToOrigin.m43, frameToOrigin.m44,
-                frameToOrigin.m11, frameToOrigin.m12, frameToOrigin.m13, frameToOrigin.m14,
-                frameToOrigin.m21, frameToOrigin.m22, frameToOrigin.m23, frameToOrigin.m24,
-                frameToOrigin.m31, frameToOrigin.m32, frameToOrigin.m33, frameToOrigin.m34,
-                frameToOrigin.m41, frameToOrigin.m42, frameToOrigin.m43, frameToOrigin.m44);
-            std::string header(hdr);
-            size_t hdrLen = header.size();
-            // Protocol (matches stream_receiver.send_frame / receiver_save.py): 4-byte BE
-            // HEADER length, then JSON header, then uint16 LE depth.
-            size_t total = 4 + hdrLen + pixels * 2;
-            if (out.size() < total) out.resize(total);
-            out[0] = (uint8_t)(hdrLen >> 24); out[1] = (uint8_t)(hdrLen >> 16);
-            out[2] = (uint8_t)(hdrLen >> 8);  out[3] = (uint8_t)(hdrLen);
-            memcpy(&out[4], header.data(), hdrLen);
-            // depth: copy uint16 LE from the bitmap buffer (assuming 16-bit LE mm)
-            const uint8_t* src = pixelBufferData;
-            memcpy(&out[4 + hdrLen], src, pixels * 2);
-            return true;
-        }
-    }  // namespace
-
-    ShortThrowToFDepthCapture::ShortThrowToFDepthCapture(
-        Platform::String^ receiverHost, uint16_t receiverPort,
-        SpatialPerception^ spatialPerception)
-        : _receiverHost(receiverHost), _receiverPort(receiverPort),
-          _spatialPerception(spatialPerception),
-          _group(nullptr), _started(false), _lastTimestamp(0),
-          _missingSensorLogged(false), _failedFrameCount(0)
+    ShortThrowToFDepthCapture::ShortThrowToFDepthCapture(SpatialPerception^ spatialPerception)
+        : _spatialPerception(spatialPerception), _group(nullptr), _started(false),
+          _enableLongThrow(false), _frameId(0), _short(nullptr), _long(nullptr),
+          _irBitmap(nullptr), _ir(nullptr), _hasNew(false), _lastShortId(-1)
     {
     }
 
-    bool ShortThrowToFDepthCapture::Start()
+    void ShortThrowToFDepthCapture::LogOsBuild()
     {
         try
         {
-            // Correct 3-arg MediaFrameSourceGroup ctor: (type, SpatialPerception, optional sink).
+            auto osv = Windows::System::Profile::AnalyticsInfo::CurrentDiagnostic->OperatingSystemVersion;
+            LastOsBuild = ref new Platform::String(osv.Description->Data());
+            std::wstring msg = L"OS build: " + LastOsBuild->Data() +
+                L" (major=" + std::to_wstring(osv.Version.Major) +
+                L" minor=" + std::to_wstring(osv.Version.Minor) +
+                L" build=" + std::to_wstring(osv.Version.Build) + L")";
+            Log(msg);
+            Log(L"Target HL1 OS build = 10.0.14393; Research Mode needs perceptionSensorsExperimental + OS >= 14393.");
+        }
+        catch (Platform::Exception^)
+        {
+            Log(L"Failed to read OS build");
+        }
+    }
+
+    bool ShortThrowToFDepthCapture::Start(bool enableLongThrow)
+    {
+        _enableLongThrow = enableLongThrow;
+        try
+        {
+            LogOsBuild();
             _group = ref new HoloLensForCV::MediaFrameSourceGroup(
                 HoloLensForCV::MediaFrameSourceGroupType::HoloLensResearchModeSensors,
                 _spatialPerception,
                 nullptr);
             _group->Enable(HoloLensForCV::SensorType::ShortThrowToFDepth);
+            _group->Enable(HoloLensForCV::SensorType::ShortThrowToFReflectivity);
+            if (_enableLongThrow)
+                _group->Enable(HoloLensForCV::SensorType::LongThrowToFDepth);
+
             concurrency::create_task(_group->StartAsync()).then(
                 [this](concurrency::task<void> t)
                 {
-                    try { t.get(); _started = true; Log(L"ShortThrowToFDepth group started"); }
-                    catch (...) { _started = false; Log(L"Failed to start ShortThrowToFDepth group"); }
+                    try
+                    {
+                        t.get();
+                        _started = true;
+                        ResearchModeStarted = true;
+                        std::wstring msg = L"Research Mode sensor group started (short depth + IR" +
+                            (_enableLongThrow ? L" + long depth" : L"") + L")";
+                        Log(msg);
+                    }
+                    catch (Platform::Exception^)
+                    {
+                        _started = false;
+                        ResearchModeStarted = false;
+                        Log(L"Failed to start Research Mode group (Research Mode off or OS < 14393?)");
+                    }
                 });
             return true;
         }
-        catch (Platform::Exception^ e)
+        catch (Platform::Exception^)
         {
             Log(L"Start exception");
             return false;
@@ -135,120 +87,150 @@ namespace HoloLensForCV
             try { concurrency::create_task(_group->StopAsync()); } catch (...) {}
         }
         _started = false;
+        ResearchModeStarted = false;
     }
 
-    // Acquire one frame and transmit it to the Ubuntu receiver (receiver_save.py).
-    // Returns false if no usable frame / transmission failed (caller may retry/log).
-    bool ShortThrowToFDepthCapture::CaptureAndSend()
+    void ShortThrowToFDepthCapture::DeriveIntrinsics(CameraIntrinsics^ intrinsics,
+        double& fx, double& fy, double& cx, double& cy)
     {
-        if (!_started || _group == nullptr)
+        fx = fy = cx = cy = 0;
+        if (intrinsics == nullptr) return;
+        Windows::Foundation::Point xy0, xy1;
+        Windows::Foundation::Point uv0(0.0f, 0.0f);
+        Windows::Foundation::Point uv1((float)(intrinsics->ImageWidth - 1), (float)(intrinsics->ImageHeight - 1));
+        if (intrinsics->MapImagePointToCameraUnitPlane(uv0, &xy0) &&
+            intrinsics->MapImagePointToCameraUnitPlane(uv1, &xy1) &&
+            (xy1.X != xy0.X) && (xy1.Y != xy0.Y))
         {
-            if (!_missingSensorLogged) { Log(L"ShortThrowToFDepth group not started (missing sensor?)"); _missingSensorLogged = true; }
-            return false;
-        }
-        try
-        {
-            auto frame = _group->GetLatestSensorFrame(HoloLensForCV::SensorType::ShortThrowToFDepth);
-            if (frame == nullptr || frame->SoftwareBitmap == nullptr)
-            {
-                if (++_failedFrameCount <= 10) Log(L"No usable frame (null bitmap); skipping");
-                return false;
-            }
-            // Timestamp handling: skip duplicate timestamps (same frame re-delivered).
-            uint64_t ts = (uint64_t)frame->Timestamp.UniversalTime;
-            if (ts == _lastTimestamp) return false;
-            _lastTimestamp = ts;
-
-            // Calibration: derive fx,fy,cx,cy from the frame's ICameraIntrinsics mapping.
-            // (ICameraIntrinsics exposes only MapImagePointToCameraUnitPlane/MapCameraSpaceToImagePoint,
-            //  no direct focal length.) Pinhole: x=(u-cx)/fx, y=(v-cy)/fy; solved from two probes.
-            CameraIntrinsics^ intrinsics = frame->SensorStreamingCameraIntrinsics;
-            if (intrinsics == nullptr)
-            {
-                if (++_failedFrameCount <= 10) Log(L"No intrinsics on frame; skipping");
-                return false;
-            }
-            double fx = 0, fy = 0, cx = 0, cy = 0;
-            {
-                Windows::Foundation::Point xy0, xy1;
-                Windows::Foundation::Point uv0(0.0f, 0.0f);
-                Windows::Foundation::Point uv1((float)(intrinsics->ImageWidth - 1), (float)(intrinsics->ImageHeight - 1));
-                if (intrinsics->MapImagePointToCameraUnitPlane(uv0, &xy0) &&
-                    intrinsics->MapImagePointToCameraUnitPlane(uv1, &xy1) &&
-                    (xy1.X != xy0.X) && (xy1.Y != xy0.Y))
-                {
-                    fx = (double)(intrinsics->ImageWidth - 1) / (double)(xy1.X - xy0.X);
-                    fy = (double)(intrinsics->ImageHeight - 1) / (double)(xy1.Y - xy0.Y);
-                    cx = -fx * (double)xy0.X;
-                    cy = -fy * (double)xy0.Y;
-                }
-                else
-                {
-                    if (++_failedFrameCount <= 10) Log(L"Failed to derive intrinsics from mapping; skipping");
-                    return false;
-                }
-            }
-
-            // Coordinate system: FrameToOrigin (and CameraView/Projection transforms) preserved
-            // in the header so the PC can place depth in the correct frame.
-            std::vector<uint8_t> wire;
-            if (!EncodeFrame(frame->SoftwareBitmap, fx, fy, cx, cy, frame->FrameToOrigin, wire))
-                return false;
-
-            // Transmit to the Ubuntu receiver (StreamSocket -> pc/receiver_save.py).
-            if (!SendToReceiver(wire))
-            {
-                if (++_failedFrameCount <= 10) Log(L"Receiver send failed");
-                return false;
-            }
-            return true;
-        }
-        catch (Platform::Exception^ e)
-        {
-            if (++_failedFrameCount <= 10) Log(L"Capture exception");
-            return false;
+            fx = (double)(intrinsics->ImageWidth - 1) / (double)(xy1.X - xy0.X);
+            fy = (double)(intrinsics->ImageHeight - 1) / (double)(xy1.Y - xy0.Y);
+            cx = -fx * (double)xy0.X;
+            cy = -fy * (double)xy0.Y;
         }
     }
 
-    bool ShortThrowToFDepthCapture::SendToReceiver(const std::vector<uint8_t>& wire)
+    bool ShortThrowToFDepthCapture::ReadFrame(HoloLensForCV::MediaFrameSourceGroup^ group,
+        HoloLensForCV::SensorType type, DepthSample^ sample, int frameId)
     {
-        // TCP to pc/receiver_save.py (Windows::Networking::Sockets::StreamSocket).
-        // Uses the M1 protocol: 4-byte BE length + JSON header + uint16 LE depth (already in `wire`).
-        try
-        {
-            auto socket = ref new Windows::Networking::Sockets::StreamSocket();
-            auto host = ref new Windows::Networking::HostName(_receiverHost);
-            uint16_t port = (_receiverPort == 0) ? 5555 : _receiverPort;
-            std::wstring portStr = std::to_wstring(port);
-            auto endpointPair = ref new Windows::Networking::EndpointPair(
-                nullptr, nullptr, host, ref new Platform::String(portStr.c_str()));
-            auto protection = Windows::Networking::Sockets::SocketProtectionLevel::PlainSocket;
-            concurrency::create_task([socket, endpointPair, protection]()
-            {
-                return socket->ConnectAsync(endpointPair, protection);
-            }).wait();
+        if (sample == nullptr) return false;
+        auto frame = group->GetLatestSensorFrame(type);
+        if (frame == nullptr || frame->SoftwareBitmap == nullptr) return false;
 
-            auto writer = ref new Windows::Storage::Streams::DataWriter(socket->OutputStream);
-            auto arr = ref new Platform::Array<uint8_t>((unsigned int)wire.size());
-            memcpy(arr->Data, wire.data(), wire.size());
-            writer->WriteBytes(arr);
-            concurrency::create_task([writer]() { return writer->StoreAsync(); }).wait();
-            concurrency::create_task([writer]() { return writer->FlushAsync(); }).wait();
-            writer->DetachStream();
-            return true;
-        }
-        catch (Platform::Exception^ e)
+        auto bitmap = frame->SoftwareBitmap;
+        int w = bitmap->PixelWidth, h = bitmap->PixelHeight;
+        if (w <= 0 || h <= 0) return false;
+
+        auto bitmapBuffer = bitmap->LockBuffer(Windows::Graphics::Imaging::BitmapBufferAccessMode::Read);
+        uint32_t byteLength = 0;
+        uint8_t* data = Io::GetTypedPointerToMemoryBuffer<uint8_t>(bitmapBuffer->CreateReference(), byteLength);
+        uint32_t expected = (uint32_t)w * h * 2;   // assume 16-bit (mm)
+
+        sample->Width = w;
+        sample->Height = h;
+        sample->PixelFormat = ref new Platform::String(bitmap->PixelFormat.ToString()->Data());
+        sample->FrameId = frameId;
+        sample->TimestampTicks = frame->Timestamp.UniversalTime;
+
+        auto arr = ref new Platform::Array<uint16_t>((unsigned int)(w * h));
+        if (data != nullptr && byteLength >= expected)
         {
-            Log(L"SendToReceiver exception");
-            return false;
+            for (int i = 0; i < w * h; ++i)
+                arr[i] = (uint16_t)(data[2 * i] | (data[2 * i + 1] << 8));
         }
+        else if (data != nullptr && byteLength >= (uint32_t)w * h)
+        {
+            for (int i = 0; i < w * h; ++i)
+                arr[i] = data[i];
+        }
+        sample->DepthMm = arr;
+
+        DeriveIntrinsics(frame->SensorStreamingCameraIntrinsics, sample->Fx, sample->Fy, sample->Cx, sample->Cy);
+        sample->Pose = frame->FrameToOrigin;
+        sample->HasPose = true;
+        return true;
+    }
+
+    bool ShortThrowToFDepthCapture::ReadIrFrame(HoloLensForCV::MediaFrameSourceGroup^ group, DepthSample^ ir)
+    {
+        if (ir == nullptr) return false;
+        auto frame = group->GetLatestSensorFrame(HoloLensForCV::SensorType::ShortThrowToFReflectivity);
+        if (frame == nullptr || frame->SoftwareBitmap == nullptr) return false;
+        _irBitmap = frame->SoftwareBitmap;   // keep for PNG encode on save
+        return ReadFrame(group, HoloLensForCV::SensorType::ShortThrowToFReflectivity, ir, _frameId);
+    }
+
+    CaptureFrame^ ShortThrowToFDepthCapture::TakeFrame()
+    {
+        if (!_started || _group == nullptr) return nullptr;
+
+        bool newFrame = false;
+        DepthSample^ shortNow = nullptr;
+        DepthSample^ longNow = nullptr;
+
+        {
+            std::lock_guard<std::mutex> lock(_stateLock);
+
+            if (_short == nullptr) _short = ref new DepthSample();
+            if (_enableLongThrow && _long == nullptr) _long = ref new DepthSample();
+            if (_ir == nullptr) _ir = ref new DepthSample();
+
+            // Short throw (primary). Dedup by timestamp.
+            auto sf = _group->GetLatestSensorFrame(HoloLensForCV::SensorType::ShortThrowToFDepth);
+            if (sf != nullptr && sf->SoftwareBitmap != nullptr)
+            {
+                unsigned long long ts = sf->Timestamp.UniversalTime;
+                if (ts != _lastShortTicks)
+                {
+                    if (ReadFrame(_group, HoloLensForCV::SensorType::ShortThrowToFDepth, _short, _frameId))
+                    {
+                        _lastShortTicks = ts;
+                        _frameId++;
+                        newFrame = true;
+                    }
+                }
+            }
+
+            // IR reflectivity (always refresh; kept as SoftwareBitmap for PNG encode on save).
+            if (_irBitmap == nullptr || true)
+            {
+                if (ReadIrFrame(_group, _ir)) newFrame = true;
+            }
+
+            // Long throw (only when the diagnostic toggle is on).
+            if (_enableLongThrow && _long != nullptr)
+            {
+                auto lf = _group->GetLatestSensorFrame(HoloLensForCV::SensorType::LongThrowToFDepth);
+                if (lf != nullptr && lf->SoftwareBitmap != nullptr)
+                {
+                    unsigned long long ts = lf->Timestamp.UniversalTime;
+                    if (ts != _lastLongTicks)
+                    {
+                        if (ReadFrame(_group, HoloLensForCV::SensorType::LongThrowToFDepth, _long, _frameId))
+                        {
+                            _lastLongTicks = ts;
+                            _frameId++;
+                            newFrame = true;
+                        }
+                    }
+                }
+            }
+
+            if (!newFrame) return nullptr;
+
+            frame = ref new CaptureFrame();
+            frame->HasNewFrame = true;
+            frame->Short = _short;
+            frame->Long = (_enableLongThrow && _long != nullptr) ? _long : nullptr;
+            frame->IrBitmap = _irBitmap;
+            frame->Ir = _ir;
+        }
+        return frame;
     }
 
     void ShortThrowToFDepthCapture::Log(const std::wstring& msg)
     {
-        // Diagnostic logging (OutputDebugString + optional file). Useful for deployment troubleshooting.
         wchar_t buf[1024];
-        swprintf_s(buf, L"[SFTD] %s\n", msg.c_str());
+        swprintf_s(buf, L"[DepthCapture] %s\n", msg.c_str());
         OutputDebugStringW(buf);
     }
 }

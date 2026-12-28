@@ -29,8 +29,6 @@
   </Applications>
   <Capabilities>
     <rescap:Capability Name="perceptionSensorsExperimental" />
-    <Capability Name="privateNetworkClientServer" />
-    <Capability Name="internetClientServer" />
     <DeviceCapability Name="webcam" />
   </Capabilities>
 </Package>

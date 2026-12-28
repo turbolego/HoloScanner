@@ -1,73 +1,77 @@
 //*********************************************************
 //
-// Copyright (c) Microsoft. All rights reserved.
-// This code is licensed under the MIT License (MIT).
-// THIS CODE IS PROVIDED *AS IS* WITHOUT WARRANTY OF
-// ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING ANY
-// IMPLIED WARRANTIES OF FITNESS FOR A PARTICULAR
-// PURPOSE, MERCHANTABILITY, OR NON-INFRINGEMENT.
+// HoloScanner HL1 — standalone scanner (M1). No network / no PC streaming.
+// Captures depth (+ IR, optional long-throw) on-device; renders depth image + point cloud;
+// logs diagnostics; saves raw depth/IR/intrinsics/pose to local storage (Device Portal).
+// Step 0: removed the PC TCP stream. Reuses HoloLensForCV (MIT) + DirectXToolKit.
 //
 //*********************************************************
-
 #pragma once
 #include "ShortThrowToFDepthCapture.h"
+#include <vector>
 
 namespace StreamerPV
 {
     class AppMain : public Holographic::AppMainBase
     {
     public:
-        AppMain(
-            const std::shared_ptr<Graphics::DeviceResources>& deviceResources);
+        AppMain(const std::shared_ptr<Graphics::DeviceResources>& deviceResources);
 
         // IDeviceNotify
         virtual void OnDeviceLost() override;
-
         virtual void OnDeviceRestored() override;
 
         // IAppMain
         virtual void OnHolographicSpaceChanged(
             _In_ Windows::Graphics::Holographic::HolographicSpace^ holographicSpace) override;
-
         virtual void OnSpatialInput(
             _In_ Windows::UI::Input::Spatial::SpatialInteractionSourceState^ pointerState) override;
-
         virtual void OnUpdate(
             _In_ Windows::Graphics::Holographic::HolographicFrame^ holographicFrame,
             _In_ const Graphics::StepTimer& stepTimer) override;
-
         virtual void OnPreRender() override;
-
         virtual void OnRender() override;
 
-		virtual void LoadAppState() override;
+        virtual void LoadAppState() override;
+        virtual void SaveAppState() override;
 
-		virtual void SaveAppState() override;
-
-    private:
-        // Initializes access to HoloLens sensors.
-        void StartHoloLensMediaFrameSourceGroup();
-
-        // Creates + starts the ShortThrowToFDepth capture (streams to the PC receiver).
-        void StartShortThrowToFDepthCapture();
+        // Diagnostic toggle: enable long-throw depth alongside short-throw (M1 runs short-only;
+        // long-throw must not block M1). Toggled by the on-screen LONG button (air tap).
+        void SetEnableLongThrow(bool enable);
 
     private:
-        // Selected HoloLens media frame source group
-        HoloLensForCV::MediaFrameSourceGroupType _selectedHoloLensMediaFrameSourceGroupType;
-        HoloLensForCV::MediaFrameSourceGroup^ _holoLensMediaFrameSourceGroup;
-        bool _holoLensMediaFrameSourceGroupStarted;
+        void StartDepthCapture();
+        void ProcessFrame(CaptureFrame^ frame);      // compute min/max + point cloud + depth image
+        void RenderDepthImage();
+        void UpdateHud();
+        void SaveLatest();                            // air tap: save raw depth/IR/intrinsics/pose to LocalFolder
+        bool ToggleLongFromPointer(Windows::UI::Input::Spatial::SpatialInteractionSourceState^ pointerState);
+        void Log(const std::wstring& msg);
+        void WriteLogFile(const std::wstring& line);
+        void UpdateFps();
 
-        // HoloLens media frame server manager
-        HoloLensForCV::SensorFrameStreamer^ _sensorFrameStreamer;
-
-        // Short-throw ToF depth capture -> streams to the Ubuntu PC receiver
-        // (ARUCO tracking + TSDF reconstruction to STL). Started alongside the PV camera.
+        // capture
         HoloLensForCV::ShortThrowToFDepthCapture^ _depthCapture;
-        bool _depthCaptureStarted;
+        bool _enableLongThrow;
 
-        // Camera preview
-        std::unique_ptr<Rendering::SlateRenderer> _slateRenderer;
-        Rendering::Texture2DPtr _cameraPreviewTexture;
-        Windows::Foundation::DateTime _cameraPreviewTimestamp;
+        // rendering
+        std::unique_ptr<Rendering::SlateRenderer> _slateRenderer;      // depth image hologram
+        std::unique_ptr<Rendering::SlateRenderer> _hudRenderer;        // text hologram (min/max/FPS/mode/save hint)
+        std::unique_ptr<Rendering::PointCloudRenderer> _pointCloudRenderer;
+        Rendering::Texture2DPtr _depthTexture;                         // depth -> grayscale texture
+        Rendering::Texture2DPtr _hudTexture;                           // HUD text texture
+        std::vector<DirectX::XMFLOAT3> _points;                        // point cloud (meters, origin frame)
+        double _minValidM = -1, _maxValidM = -1;
+        bool _hasDepth = false, _hasPoints = false;
+
+        // fps / logging / save
+        int _frameCount = 0;
+        unsigned long long _fpsWindowStartTicks = 0;
+        double _fps = 0;
+        Platform::String^ _logPath;
+        unsigned int _saveCount = 0;
+        unsigned long long _lastSaveTicks = 0;
+        DirectX::XMFLOAT3 _longButtonPos;   // world pos of the LONG toggle button (for ray test)
+        bool _hudDirty = true;
     };
 }
