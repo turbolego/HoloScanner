@@ -112,7 +112,7 @@
   <ItemGroup>
     <ClCompile Include="ShortThrowToFDepthCapture.cpp" />
     <ClCompile Include="AppMain.cpp" />
-    <ClCompile Include="PointCloudRenderer.cpp" />
+    <ClCompile Include="..\..\Shared\Rendering\PointCloudRenderer.cpp" />
     <ClCompile Include="AppView.cpp" />
     <ClCompile Include="pch.cpp">
       <PrecompiledHeader>Create</PrecompiledHeader>

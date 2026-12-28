@@ -9,7 +9,7 @@
 //*********************************************************
 #include "pch.h"
 #include "AppMain.h"
-#include "PointCloudRenderer.h"
+#include "Rendering/PointCloudRenderer.h"
 
 #include <wincodec.h>
 #include <string>

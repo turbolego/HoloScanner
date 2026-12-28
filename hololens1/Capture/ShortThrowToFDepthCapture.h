@@ -11,25 +11,28 @@ namespace HoloLensForCV
     public ref class DepthSample sealed
     {
     public:
-        Platform::Array<uint16_t>^ DepthMm = nullptr;   // w*h uint16 mm or raw IR (0 = invalid)
-        int Width = 0;
-        int Height = 0;
-        double Fx = 0, Fy = 0, Cx = 0, Cy = 0;
-        Windows::Foundation::Numerics::float4x4 Pose;
-        bool HasPose = false;
-        unsigned long long TimestampTicks = 0;
-        int FrameId = 0;
-        Platform::String^ PixelFormat = nullptr;
+        property Platform::Array<uint16_t>^ DepthMm;   // w*h uint16 mm or raw IR (0 = invalid)
+        property int Width;
+        property int Height;
+        property double Fx;
+        property double Fy;
+        property double Cx;
+        property double Cy;
+        property Windows::Foundation::Numerics::float4x4 Pose;
+        property bool HasPose;
+        property unsigned long long TimestampTicks;
+        property int FrameId;
+        property Platform::String^ PixelFormat;
     };
 
     public ref class CaptureFrame sealed
     {
     public:
-        DepthSample^ Short = nullptr;
-        DepthSample^ Long = nullptr;                     // null if disabled / no frame
-        Windows::Graphics::Imaging::SoftwareBitmap^ IrBitmap = nullptr;
-        DepthSample^ Ir = nullptr;
-        bool HasNewFrame = false;
+        property DepthSample^ Short;
+        property DepthSample^ Long;                     // null if disabled / no frame
+        property Windows::Graphics::Imaging::SoftwareBitmap^ IrBitmap;
+        property DepthSample^ Ir;
+        property bool HasNewFrame;
     };
 
     public ref class ShortThrowToFDepthCapture sealed
