@@ -222,7 +222,7 @@ namespace HoloLensForCV
             std::wstring portStr = std::to_wstring(port);
             auto endpointPair = ref new Windows::Networking::EndpointPair(
                 nullptr, nullptr, host, ref new Platform::String(portStr.c_str()));
-            auto protection = Windows::Networking::Sockets::SocketProtectionLevel::SocketProtectionLevelStandard;
+            auto protection = Windows::Networking::Sockets::SocketProtectionLevel::PlainSocket;
             concurrency::create_task([socket, endpointPair, protection]()
             {
                 return socket->ConnectAsync(endpointPair, protection);
