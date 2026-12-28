@@ -171,8 +171,8 @@ namespace HoloLensForCV
             double fx = 0, fy = 0, cx = 0, cy = 0;
             {
                 Windows::Foundation::Point xy0, xy1;
-                Windows::Foundation::Point uv0(0, 0);
-                Windows::Foundation::Point uv1(intrinsics->ImageWidth - 1, intrinsics->ImageHeight - 1);
+                Windows::Foundation::Point uv0(0.0f, 0.0f);
+                Windows::Foundation::Point uv1((float)(intrinsics->ImageWidth - 1), (float)(intrinsics->ImageHeight - 1));
                 if (intrinsics->MapImagePointToCameraUnitPlane(uv0, &xy0) &&
                     intrinsics->MapImagePointToCameraUnitPlane(uv1, &xy1) &&
                     (xy1.X != xy0.X) && (xy1.Y != xy0.Y))
@@ -219,13 +219,19 @@ namespace HoloLensForCV
             auto socket = ref new Windows::Networking::Sockets::StreamSocket();
             auto host = ref new Windows::Networking::HostName(_receiverHost);
             uint16_t port = (_receiverPort == 0) ? 5555 : _receiverPort;
-            concurrency::create_task([socket, host, port]()
+            std::wstring portStr = std::to_wstring(port);
+            auto endpointPair = ref new Windows::Networking::EndpointPair(
+                nullptr, nullptr, host, ref new Platform::String(portStr.c_str()));
+            auto protection = Windows::Networking::Sockets::SocketProtectionLevel::SocketProtectionLevelStandard;
+            concurrency::create_task([socket, endpointPair, protection]()
             {
-                return socket->ConnectAsync(host, port);
+                return socket->ConnectAsync(endpointPair, protection);
             }).wait();
 
             auto writer = ref new Windows::Storage::Streams::DataWriter(socket->OutputStream);
-            writer->WriteBytes(ref new Platform::Array<uint8_t>(wire.data(), (uint32_t)wire.size()));
+            auto arr = ref new Platform::Array<uint8_t>((unsigned int)wire.size());
+            memcpy(arr->Data, wire.data(), wire.size());
+            writer->WriteBytes(arr);
             writer->StoreAsync().get();
             writer->FlushAsync().get();
             writer->DetachStream();
