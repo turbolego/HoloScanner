@@ -232,8 +232,8 @@ namespace HoloLensForCV
             auto arr = ref new Platform::Array<uint8_t>((unsigned int)wire.size());
             memcpy(arr->Data, wire.data(), wire.size());
             writer->WriteBytes(arr);
-            writer->StoreAsync().get();
-            writer->FlushAsync().get();
+            concurrency::create_task([writer]() { return writer->StoreAsync(); }).wait();
+            concurrency::create_task([writer]() { return writer->FlushAsync(); }).wait();
             writer->DetachStream();
             return true;
         }
