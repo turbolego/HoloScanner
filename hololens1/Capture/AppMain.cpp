@@ -1,7 +1,6 @@
 #include <algorithm>
 #include <cmath>
 #include <pplawait.h>
-#include <ppltasks.h>
 #include <windows.h>
 #include <fileapi.h>
 //*********************************************************
@@ -210,20 +209,6 @@ void StreamerPV::AppMain::WriteLogFile(const std::wstring& line)
 }
 
 
-// Bridge a WinRT IAsyncOperation to a concurrency::task (pplawait/C++/CX bridging).
-template <typename T>
-concurrency::task<T> AwaitOp(Windows::Foundation::IAsyncOperation<T>^ op)
-{
-    concurrency::task_completion_source<T> tcs;
-    op.Completed([tcs](Windows::Foundation::IAsyncOperation<T>^ operation, Windows::Foundation::AsyncStatus status)
-    {
-        if (status == Windows::Foundation::AsyncStatus::Completed)
-            tcs.SetResult(operation->GetResults());
-        else
-            tcs.SetException(ref new Platform::Exception(L"WinRT async did not complete successfully"));
-    });
-    return tcs.Task();
-}
 
 
 void StreamerPV::AppMain::SaveLatest()
@@ -280,43 +265,30 @@ void StreamerPV::AppMain::SaveLatest()
         return buf;
     };
 
-    // real disk write: create/replace the file, then write its bytes; returns a task
-    auto writeBinary = [folder, makeBuffer](std::wstring name, Platform::Array<uint8_t>^ bytes) -> concurrency::task<void>
+    // real disk write: create/replace each file, then write its bytes via WinRT async callbacks
+    // (no PPL task bridge — concurrency::task_completion_source is not available in UWP C++/CX).
+    auto writeOne = [folder, makeBuffer](std::wstring name, Platform::Array<uint8_t>^ bytes) -> void
     {
         auto fileName = ref new Platform::String(name.c_str());
-        concurrency::task<Windows::Storage::StorageFile^> t = AwaitOp(folder->CreateFileAsync(fileName, Windows::Storage::CreationCollisionOption::ReplaceExisting));
-        return t.then([makeBuffer, bytes](Windows::Storage::StorageFile^ file) {
+        folder->CreateFileAsync(fileName, Windows::Storage::CreationCollisionOption::ReplaceExisting)
+            .Completed([makeBuffer, bytes](Windows::Storage::IAsyncOperation<Windows::Storage::StorageFile^>^ op, Windows::Foundation::AsyncStatus status)
+        {
+            if (status != Windows::Foundation::AsyncStatus::Completed) return;
+            auto file = op->GetResults();
             auto buffer = makeBuffer(bytes);
-            concurrency::create_task([file, buffer]() -> void
+            Windows::Storage::FileIO::WriteBufferAsync(file, buffer)
+                .Completed([](Windows::Storage::IAsyncAction^ action, Windows::Foundation::AsyncStatus status2)
             {
-                Windows::Storage::FileIO::WriteBufferAsync(file, buffer);
+                (void)action; (void)status2;
             });
-            return concurrency::task_from_result();
         });
     };
 
-    try
-    {
-        writeBinary(base + L"_depth.bin", depthBytes)
-            .then([writeBinary, asciiBytes, base, json]() -> concurrency::task<void>
-            {
-                return writeBinary(base + L"_intrinsics.json", asciiBytes(json));
-            })
-            .then([writeBinary, asciiBytes, base, poseTxt]() -> concurrency::task<void>
-            {
-                return writeBinary(base + L"_pose.txt", asciiBytes(poseTxt));
-            })
-            .then([this, base]() -> void
-            {
-                Log(L"[Save] wrote " + base + L"_* to ms-appdata:///local/ (depth.bin raw uint16-LE mm, intrinsics.json/pose.txt UTF-8)");
-            });
-        _saveCount++;
-        Log(L"[Save] disk write queued: " + base + L"_* count=" + std::to_wstring(_saveCount));
-    }
-    catch (Platform::Exception^)
-    {
-        Log(L"[Save] exception");
-    }
+    writeOne(base + L"_depth.bin", depthBytes);
+    writeOne(base + L"_intrinsics.json", asciiBytes(json));
+    writeOne(base + L"_pose.txt", asciiBytes(poseTxt));
+    _saveCount++;
+    Log(L"[Save] wrote " + base + L"_* to ms-appdata:///local/ (depth.bin raw uint16-LE mm, intrinsics.json/pose.txt UTF-8) count=" + std::to_wstring(_saveCount));
 }
 
 bool StreamerPV::AppMain::ToggleLongFromPointer(Windows::UI::Input::Spatial::SpatialInteractionSourceState^ pointerState)
