@@ -664,7 +664,7 @@ void StreamerPV::AppMain::OnRender()
     if (_hudRenderer != nullptr)
     {
         if (_uiDirty) BuildUiCard();
-        if (_uiTexture != nullptr && _hasHead)
+        if (_uiTexture != nullptr)   // always show the card (default head pose until first valid pose)
         {
             DirectX::XMFLOAT3 cp;
             cp.x = _headPos.x + 2.0f*_headFwd.x; cp.y = _headPos.y + 2.0f*_headFwd.y; cp.z = _headPos.z + 2.0f*_headFwd.z;
