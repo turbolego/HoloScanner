@@ -74,5 +74,18 @@ namespace StreamerPV
         unsigned long long _lastSaveTicks = 0;
         DirectX::XMFLOAT3 _longButtonPos;   // world pos of the LONG toggle button (for ray test)
         bool _hudDirty = true;
-    };
+
+                // scan state machine (M2)
+                enum class ScanState { Idle, Countdown, Scanning, Done };
+                ScanState _state = ScanState::Idle;
+                double _countdownEndSeconds = 0.0;
+                std::vector<DirectX::XMFLOAT3> _scanPoints;   // accumulated model (meters, common frame)
+                int _scanPointCap = 300000;
+                bool _scanning = false;
+                double NowSeconds();
+                void StartScan();
+                void FinishScan();
+                void SaveModel();
+                void AccumulatePoints(const std::vector<DirectX::XMFLOAT3>& pts);
+            };
 }

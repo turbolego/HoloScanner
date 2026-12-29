@@ -125,8 +125,15 @@ void StreamerPV::AppMain::ProcessFrame(HoloLensForCV::CaptureFrame^ frame)
     _minValidM = minM;
     _maxValidM = maxM;
     _hasDepth = true;
-    _points = std::move(pts);
-    _hasPoints = !_points.empty();
+    if (_state == ScanState::Scanning)
+    {
+        AccumulatePoints(pts);   // growing model while scanning
+    }
+    else
+    {
+        _points = std::move(pts);
+        _hasPoints = !_points.empty();
+    }
 
     // Update the depth-image hologram texture (grayscale, distance colorized).
     if (_depthTexture == nullptr || _depthTexture->GetWidth() != w || _depthTexture->GetHeight() != h)
@@ -299,17 +306,92 @@ void StreamerPV::AppMain::OnSpatialInput(
     _In_ Windows::UI::Input::Spatial::SpatialInteractionSourceState^ pointerState)
 {
     if (_depthCapture == nullptr) return;
-    if (pointerState->IsPressed)
+    if (!pointerState->IsPressed) return;
+    if (ToggleLongFromPointer(pointerState))
     {
-        if (ToggleLongFromPointer(pointerState))
-        {
-            SetEnableLongThrow(!_enableLongThrow);
-        }
-        else
-        {
-            SaveLatest();
-        }
+        SetEnableLongThrow(!_enableLongThrow);
+        return;
     }
+    switch (_state)
+    {
+    case ScanState::Idle:
+        StartScan();
+        break;
+    case ScanState::Scanning:
+        FinishScan();
+        break;
+    default:
+        break; // countdown / done: ignore taps here (UI buttons handled in M2b)
+    }
+}
+
+double StreamerPV::AppMain::NowSeconds()
+{
+    return std::chrono::duration<double>(Clock::now().time_since_epoch()).count();
+}
+
+void StreamerPV::AppMain::StartScan()
+{
+    _state = ScanState::Countdown;
+    _countdownEndSeconds = NowSeconds() + 3.0;
+    Log(L"[Scan] start: 3s countdown");
+}
+
+void StreamerPV::AppMain::AccumulatePoints(const std::vector<DirectX::XMFLOAT3>& pts)
+{
+    if (pts.empty()) return;
+    const int step = 3;   // downsample each new frame
+    for (size_t i = 0; i < pts.size(); i += (size_t)step)
+    {
+        if (_scanPoints.size() >= (size_t)_scanPointCap) break;
+        _scanPoints.push_back(pts[i]);
+    }
+}
+
+void StreamerPV::AppMain::SaveModel()
+{
+    if (_depthCapture == nullptr) return;
+    auto folder = Windows::Storage::ApplicationData::Current->LocalFolder;
+    std::wstring base = L"scan_" + NowStamp();
+    // ascii PLY point cloud (the accumulated 3D model)
+    std::wstring ply = L"ply\nformat ascii 1.0\n";
+    ply += L"element vertex " + std::to_wstring(_scanPoints.size()) + L"\n";
+    ply += L"property float x\nproperty float y\nproperty float z\n";
+    ply += L"end_header\n";
+    for (const auto& p : _scanPoints)
+        ply += std::to_wstring(p.x) + L" " + std::to_wstring(p.y) + L" " + std::to_wstring(p.z) + L"\n";
+    auto bytes = ref new Platform::Array<uint8_t>((unsigned int)ply.size());
+    for (size_t k = 0; k < ply.size(); ++k) bytes[k] = (uint8_t)(ply[k] & 0xFF);
+    auto makeBuffer = [](Platform::Array<uint8_t>^ b) -> Windows::Storage::Streams::IBuffer^
+    {
+        auto buf = ref new Windows::Storage::Streams::Buffer(b->Length);
+        uint8_t* p = Io::GetTypedPointerToIBuffer<uint8_t>(buf);
+        for (unsigned int k = 0; k < b->Length; ++k) p[k] = b->Data[k];
+        return buf;
+    };
+    auto writeOne = [folder, makeBuffer](std::wstring name, Platform::Array<uint8_t>^ data) -> concurrency::task<void>
+    {
+        auto fileName = ref new Platform::String(name.c_str());
+        return concurrency::create_task(folder->CreateFileAsync(fileName, Windows::Storage::CreationCollisionOption::ReplaceExisting))
+            .then([makeBuffer, data](Windows::Storage::StorageFile^ file) -> concurrency::task<void>
+        {
+            auto buffer = makeBuffer(data);
+            return concurrency::create_task(Windows::Storage::FileIO::WriteBufferAsync(file, buffer))
+                .then([]() -> concurrency::task<void> { return concurrency::task_from_result(); });
+        });
+    };
+    writeOne(base + L"_model.ply", bytes);
+    _saveCount++;
+    Log(L"[Save] wrote " + base + L"_model.ply (" + std::to_wstring(_scanPoints.size()) + L" points) to ms-appdata:///local/");
+    _scanPoints.clear();
+    _state = ScanState::Done;
+}
+
+void StreamerPV::AppMain::FinishScan()
+{
+    if (_state != ScanState::Scanning) return;
+    Log(L"[Scan] done -> saving model (" + std::to_wstring(_scanPoints.size()) + L" points)");
+    SaveModel();
 }
 
 void StreamerPV::AppMain::OnHolographicSpaceChanged(
@@ -328,6 +410,12 @@ void StreamerPV::AppMain::OnUpdate(
     (void)stepTimer;
     if (_depthCapture != nullptr)
     {
+        if (_state == ScanState::Countdown && NowSeconds() >= _countdownEndSeconds)
+        {
+            _state = ScanState::Scanning;
+            _scanning = true;
+            Log(L"[Scan] countdown done -> scanning");
+        }
         auto frame = _depthCapture->TakeFrame();
         if (frame != nullptr)
         {
@@ -339,12 +427,19 @@ void StreamerPV::AppMain::OnUpdate(
 
 void StreamerPV::AppMain::OnRender()
 {
-    if (_depthTexture != nullptr)
-        _slateRenderer->Render(_depthTexture);
-    if (_pointCloudRenderer != nullptr && _hasPoints)
-        _pointCloudRenderer->Update(_points, DirectX::XMFLOAT3(0.2f, 0.9f, 1.0f));
-    if (_pointCloudRenderer != nullptr && _hasPoints)
+    // FIX (black screen): do NOT draw the raw depth texture as an opaque quad -- it covered
+    // the see-through view and made the whole lens look black. Instead render the point-cloud
+    // hologram: the accumulated scan model while scanning, else the live frame.
+    const std::vector<DirectX::XMFLOAT3>* cloud = nullptr;
+    if (_state == ScanState::Scanning)
+        cloud = &_scanPoints;
+    else if (_hasPoints)
+        cloud = &_points;
+    if (_pointCloudRenderer != nullptr && cloud != nullptr && !cloud->empty())
+    {
+        _pointCloudRenderer->Update(*cloud, DirectX::XMFLOAT3(0.2f, 0.9f, 1.0f));
         _pointCloudRenderer->Render();
+    }
 }
 
 void StreamerPV::AppMain::OnPreRender() {}
