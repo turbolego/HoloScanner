@@ -557,7 +557,11 @@ void StreamerPV::AppMain::UpdateHeadPose(Windows::Graphics::Holographic::Hologra
     if (originRef == nullptr) return;
     auto coordSystem = originRef->CoordinateSystem;
     if (coordSystem == nullptr) return;
-    auto ts = _spatialPerception->CreatePerceptionTimestamp(Windows::Foundation::DateTime::Now);
+    FILETIME ft; GetSystemTimePreciseAsFileTime(&ft);
+    Windows::Foundation::DateTime dt;
+    dt.UniversalTime = (int64)ft.dwLowDateTime | ((int64)ft.dwHighDateTime << 32);
+    dt.Kind = Windows::Foundation::DateTimeKind::Utc;
+    auto ts = _spatialPerception->CreatePerceptionTimestamp(dt);
     if (ts == nullptr) return;
     auto pointerPose = Windows::UI::Input::Spatial::SpatialPointerPose::TryGetAtTimestamp(coordSystem, ts);
     if (pointerPose == nullptr) return;
@@ -666,7 +670,8 @@ void StreamerPV::AppMain::OnRender()
             DirectX::XMFLOAT3 cp;
             cp.x = _headPos.x + 2.0f*_headFwd.x; cp.y = _headPos.y + 2.0f*_headFwd.y; cp.z = _headPos.z + 2.0f*_headFwd.z;
             float yaw = atan2f(-_headFwd.z, -_headFwd.x) + (float)DirectX::XM_PIDIV2;
-            Windows::Foundation::Numerics::float3 cpF{ cp.x, cp.y, cp.z };\r\n            _hudRenderer->PositionAt(cpF, yaw);
+            Windows::Foundation::Numerics::float3 cpF{ cp.x, cp.y, cp.z };
+            _hudRenderer->PositionAt(cpF, yaw);
             _hudRenderer->Render(_uiTexture);
         }
     }
