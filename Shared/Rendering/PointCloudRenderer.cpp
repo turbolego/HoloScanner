@@ -28,6 +28,29 @@ namespace
             return o;
         }
     )";
+const char* kPointGSExpand = R"(
+    struct GSIn { float4 pos : SV_Position; float3 color : COLOR; uint rt : SV_RenderTargetArrayIndex; };
+    struct GSOut { float4 pos : SV_Position; float3 color : COLOR; uint rt : SV_RenderTargetArrayIndex; };
+    [maxvertexcount(4)]
+    GSOut main(point GSIn i[1])
+    {
+        GSOut o;
+        float w = i[0].pos.w;
+        if (w < 1e-6) w = 1e-6;
+        float2 ndc = i[0].pos.xy / w;
+        float2 h = float2(0.004, 0.004);
+        float2 bl = ndc - h;
+        float2 tl = ndc + float2(-h.x, h.y);
+        float2 tr = ndc + h;
+        float2 br = ndc + float2(h.x, -h.y);
+        o.pos = float4(bl * w, i[0].pos.z, w); o.color = i[0].color; o.rt = i[0].rt; EmitVertex();
+        o.pos = float4(tl * w, i[0].pos.z, w); o.color = i[0].color; o.rt = i[0].rt; EmitVertex();
+        o.pos = float4(tr * w, i[0].pos.z, w); o.color = i[0].color; o.rt = i[0].rt; EmitVertex();
+        o.pos = float4(br * w, i[0].pos.z, w); o.color = i[0].color; o.rt = i[0].rt; EmitVertex();
+        EndPrimitive();
+        return o;
+    }
+)"
     const char* kPointPS = R"(
         float4 main(float4 pos : SV_Position, float3 color : COLOR) : SV_Target
         {
@@ -92,6 +115,15 @@ void PointCloudRenderer::CreateDeviceDependentResources()
     device->CreateVertexShader(vsBlob->GetBufferPointer(), vsBlob->GetBufferSize(), nullptr, &_vs);
     device->CreatePixelShader(psBlob->GetBufferPointer(), psBlob->GetBufferSize(), nullptr, &_ps);
     device->CreateGeometryShader(gsBlob->GetBufferPointer(), gsBlob->GetBufferSize(), nullptr, &_gs);
+    // optional: expanding (billboard) GS; fall back to pass-through _gs if this fails to compile
+    ID3DBlob* gsExpBlob = nullptr;
+    if (CompileBlob(device, kPointGSExpand, "gs_5_0", "pointGSExpand", &gsExpBlob, log))
+    {
+        device->CreateGeometryShader(gsExpBlob->GetBufferPointer(), gsExpBlob->GetBufferSize(), nullptr, &_gsExpand);
+        gsExpBlob->Release();
+    }
+    else { if (gsExpBlob) gsExpBlob->Release(); }
+
     vsBlob->Release(); psBlob->Release(); gsBlob->Release();
 
     // input layout: POSITION(float3), COLOR(float3) — re-compile VS to get the byte code blob.
@@ -175,7 +207,7 @@ void PointCloudRenderer::Render()
     ID3D11VertexShader* vs = _vs.Get();
     context->VSSetShader(vs, nullptr, 0);
     context->VSSetConstantBuffers(0, 1, _modelConstantBuffer.GetAddressOf());  // b0 = model; b1 = view/proj (from AppMainBase)
-    ID3D11GeometryShader* gs = _gs.Get();
+    ID3D11GeometryShader* gs = (_gsExpand != nullptr) ? _gsExpand.Get() : _gs.Get();
     context->GSSetShader(gs, nullptr, 0);
     ID3D11PixelShader* ps = _ps.Get();
     context->PSSetShader(ps, nullptr, 0);

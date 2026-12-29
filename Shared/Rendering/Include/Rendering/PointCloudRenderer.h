@@ -28,6 +28,9 @@ namespace Rendering
         Microsoft::WRL::ComPtr<ID3D11VertexShader> _vs;
         Microsoft::WRL::ComPtr<ID3D11PixelShader> _ps;
         Microsoft::WRL::ComPtr<ID3D11GeometryShader> _gs;
+        Microsoft::WRL::ComPtr<ID3D11GeometryShader> _gsExpand;  // expanding (billboard) GS; null => pass-through _gs
+        // expanding (billboard) GS; null => use pass-through _gs
+        // expanding (billboard) GS; null => use pass-through _gs
         Microsoft::WRL::ComPtr<ID3D11InputLayout> _inputLayout;
         Microsoft::WRL::ComPtr<ID3D11Buffer> _modelConstantBuffer;
         Microsoft::WRL::ComPtr<ID3D11Buffer> _pointBuffer;
