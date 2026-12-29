@@ -267,22 +267,15 @@ void StreamerPV::AppMain::SaveLatest()
 
     // real disk write: create/replace each file, then write its bytes via WinRT async callbacks
     // (no PPL task bridge — concurrency::task_completion_source is not available in UWP C++/CX).
-    auto writeOne = [folder, makeBuffer](std::wstring name, Platform::Array<uint8_t>^ bytes) -> void
+    auto writeOne = [folder, makeBuffer](std::wstring name, Platform::Array<uint8_t>^ bytes) -> concurrency::task<void>
     {
         auto fileName = ref new Platform::String(name.c_str());
-        Windows::Foundation::IAsyncOperation<Windows::Storage::StorageFile^>^ createOp = folder->CreateFileAsync(fileName, Windows::Storage::CreationCollisionOption::ReplaceExisting);
-        createOp.Completed += ref new Windows::Foundation::AsyncOperationCompletedHandler<Windows::Storage::StorageFile^>(
-            [makeBuffer, bytes](Windows::Foundation::IAsyncOperation<Windows::Storage::StorageFile^>^ op, Windows::Foundation::AsyncStatus status)
+        return concurrency::create_task(folder->CreateFileAsync(fileName, Windows::Storage::CreationCollisionOption::ReplaceExisting))
+            .then([makeBuffer, bytes](Windows::Storage::StorageFile^ file) -> concurrency::task<void>
         {
-            if (status != Windows::Foundation::AsyncStatus::Completed) return;
-            auto file = op->GetResults();
             auto buffer = makeBuffer(bytes);
-            Windows::Foundation::IAsyncAction^ writeOp = Windows::Storage::FileIO::WriteBufferAsync(file, buffer);
-            writeOp.Completed += ref new Windows::Foundation::AsyncActionCompletedHandler(
-                [](Windows::Foundation::IAsyncAction^ action, Windows::Foundation::AsyncStatus status2)
-            {
-                (void)action; (void)status2;
-            });
+            return concurrency::create_task(Windows::Storage::FileIO::WriteBufferAsync(file, buffer))
+                .then([]() -> concurrency::task<void> { return concurrency::task_from_result(); });
         });
     };
 
