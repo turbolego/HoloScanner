@@ -317,7 +317,7 @@ void StreamerPV::AppMain::OnSpatialInput(
     // per-state primary action fallback; with one actionable button per state the result matches
     if (btn == 0) StartScan();
     else if (btn == 1) FinishScan();
-    else if (btn == 2) { _state = ScanState::Idle; Log(L"[Scan] reset to idle"); }
+    else if (btn == 2) { _state = ScanState::Idle; _uiDirty = true; Log(L"[Scan] reset to idle"); }
     else if (_state == ScanState::Idle) StartScan();
     else if (_state == ScanState::Scanning) FinishScan();
 }
@@ -330,6 +330,7 @@ double StreamerPV::AppMain::NowSeconds()
 void StreamerPV::AppMain::StartScan()
 {
     _state = ScanState::Countdown;
+    _uiDirty = true;
     _countdownEndSeconds = NowSeconds() + 3.0;
     Log(L"[Scan] start: 3s countdown");
 }
@@ -474,6 +475,7 @@ void StreamerPV::AppMain::FinishScan()
 {
     if (_state != ScanState::Scanning) return;
     Log(L"[Scan] done -> saving model (" + std::to_wstring(_scanPoints.size()) + L" points)");
+    _uiDirty = true;
     SaveModel();
 }
 
@@ -677,6 +679,7 @@ void StreamerPV::AppMain::OnRender()
     // UI card (buttons/countdown/progress) holographically in front of the head
     if (_hudRenderer != nullptr)
     {
+        if (_state == ScanState::Countdown || _state == ScanState::Scanning) _uiDirty = true;
         if (_uiDirty) BuildUiCard();
         if (_uiTexture != nullptr)   // always show the card (default head pose until first valid pose)
         {
