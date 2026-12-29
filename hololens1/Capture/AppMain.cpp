@@ -546,6 +546,7 @@ void StreamerPV::AppMain::BuildUiCard()
     }
     _uiTexture->UnmapCPUTexture();
     _uiTexture->CopyCPU2GPU();
+    static bool lb = false; if (!lb) { lb = true; Log(L"[UI] card built"); }
     _uiDirty = false;
 }
 
@@ -570,6 +571,7 @@ void StreamerPV::AppMain::UpdateHeadPose(Windows::Graphics::Holographic::Hologra
     auto fwd = head->ForwardDirection;
     _headPos.x = pos.x; _headPos.y = pos.y; _headPos.z = pos.z;
     _headFwd.x = fwd.x; _headFwd.y = fwd.y; _headFwd.z = fwd.z;
+    static bool lh = false; if (!lh) { lh = true; Log(L"[Head] pose acquired"); }
     _hasHead = true;
 }
 
@@ -647,6 +649,18 @@ void StreamerPV::AppMain::OnUpdate(
 
 void StreamerPV::AppMain::OnRender()
 {
+    static int _rf = 0; ++_rf;
+    if (_rf == 1 || _rf % 120 == 0)
+    {
+        std::wstring msg = L"[Render] n=" + std::to_wstring(_rf)
+            + L" head=" + std::wstring(_hasHead ? L"1" : L"0")
+            + L" pts=" + std::to_wstring(_points.size())
+            + L" scan=" + std::to_wstring(_scanPoints.size())
+            + L" card=" + std::wstring(_uiTexture ? L"1" : L"0")
+            + L" hud=" + std::wstring(_hudRenderer ? L"1" : L"0")
+            + L" pc=" + std::wstring(_pointCloudRenderer ? L"1" : L"0");
+        Log(msg);
+    }
     // FIX (black screen): do NOT draw the raw depth texture as an opaque quad -- it covered
     // the see-through view and made the whole lens look black. Instead render the point-cloud
     // hologram: the accumulated scan model while scanning, else the live frame.
