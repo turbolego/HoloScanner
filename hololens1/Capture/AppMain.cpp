@@ -531,7 +531,7 @@ void StreamerPV::AppMain::BuildUiCard()
     {
         putText(64, 40, L"SCANNING", 120,220,255, 5);
         // progress bar (animated by frame count / cap)
-        double prog = _scanPointCap > 0 ? std::min(1.0, (double)_scanPoints.size()/_scanPointCap) : 0.0;
+        double prog = (_scanPointCap > 0) ? (double)_scanPoints.size()/(double)_scanPointCap : 0.0; if (prog > 1.0) prog = 1.0;
         int pbX0=112, pbY0=470, pbW=800, pbH=40;
         fillRect(pbX0,pbY0,pbX0+pbW,pbY0+pbH, 60,60,80);
         fillRect(pbX0,pbY0,pbX0+(int)(pbW*prog),pbY0+pbH, 80,200,255);
@@ -552,24 +552,21 @@ void StreamerPV::AppMain::BuildUiCard()
 void StreamerPV::AppMain::UpdateHeadPose(Windows::Graphics::Holographic::HolographicFrame^ frame)
 {
     _hasHead = false;
-    if (frame == nullptr) return;
-    auto prediction = frame->CurrentPrediction;
-    if (prediction == nullptr) return;
-    auto cameras = prediction->CameraPoses;
-    if (cameras == nullptr || cameras->Size == 0) return;
-    float hx=0,hy=0,hz=0,fx=0,fy=0,fz=0; bool got=false;
-    for each (auto cam in cameras)
-    {
-        auto t = cam->Transform;
-        hx = t.m14; hy = t.m24; hz = t.m34;
-        fx = t.m13; fy = t.m23; fz = t.m33;
-        got = true; break;
-    }
-    if (!got) return;
-    _headPos.x = hx; _headPos.y = hy; _headPos.z = hz;
-    float len = sqrtf(fx*fx+fy*fy+fz*fz);
-    if (len > 1e-6f) { fx/=len; fy/=len; fz/=len; }
-    _headFwd.x = -fx; _headFwd.y = -fy; _headFwd.z = -fz; // camera looks down -Z
+    if (_spatialPerception == nullptr) return;
+    auto originRef = _spatialPerception->GetOriginFrameOfReference();
+    if (originRef == nullptr) return;
+    auto coordSystem = originRef->CoordinateSystem;
+    if (coordSystem == nullptr) return;
+    auto ts = _spatialPerception->CreatePerceptionTimestamp(Windows::Foundation::DateTime::Now);
+    if (ts == nullptr) return;
+    auto pointerPose = Windows::UI::Input::Spatial::SpatialPointerPose::TryGetAtTimestamp(coordSystem, ts);
+    if (pointerPose == nullptr) return;
+    auto head = pointerPose->Head;
+    if (head == nullptr) return;
+    auto pos = head->Position;
+    auto fwd = head->ForwardDirection;
+    _headPos.x = pos.X; _headPos.y = pos.Y; _headPos.z = pos.Z;
+    _headFwd.x = fwd.X; _headFwd.y = fwd.Y; _headFwd.z = fwd.Z;
     _hasHead = true;
 }
 
@@ -583,7 +580,7 @@ int StreamerPV::AppMain::HitTestButton(const DirectX::XMFLOAT3& origin, const Di
         cardPos.x = _headPos.x + 2.0f*_headFwd.x;
         cardPos.y = _headPos.y + 2.0f*_headFwd.y;
         cardPos.z = _headPos.z + 2.0f*_headFwd.z;
-        yaw = atan2f(-_headFwd.z, -_headFwd.x) + (float)DirectX::XM_PI_OVER_2;
+        yaw = atan2f(-_headFwd.z, -_headFwd.x) + (float)DirectX::XM_PIDIV2;
     }
     // card axes (quad in XY facing +Z, yaw about Y)
     float cx = cosf(yaw), sy = sinf(yaw);
@@ -668,8 +665,8 @@ void StreamerPV::AppMain::OnRender()
         {
             DirectX::XMFLOAT3 cp;
             cp.x = _headPos.x + 2.0f*_headFwd.x; cp.y = _headPos.y + 2.0f*_headFwd.y; cp.z = _headPos.z + 2.0f*_headFwd.z;
-            float yaw = atan2f(-_headFwd.z, -_headFwd.x) + (float)DirectX::XM_PI_OVER_2;
-            _hudRenderer->PositionAt(cp, yaw);
+            float yaw = atan2f(-_headFwd.z, -_headFwd.x) + (float)DirectX::XM_PIDIV2;
+            Windows::Foundation::Numerics::float3 cpF{ cp.x, cp.y, cp.z };\r\n            _hudRenderer->PositionAt(cpF, yaw);
             _hudRenderer->Render(_uiTexture);
         }
     }
