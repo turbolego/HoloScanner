@@ -50,7 +50,7 @@ const char* kPointGSExpand = R"(
         EndPrimitive();
         return o;
     }
-)"
+)";
     const char* kPointPS = R"(
         float4 main(float4 pos : SV_Position, float3 color : COLOR) : SV_Target
         {
