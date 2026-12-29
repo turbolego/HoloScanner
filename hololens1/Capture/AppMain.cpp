@@ -560,8 +560,7 @@ void StreamerPV::AppMain::UpdateHeadPose(Windows::Graphics::Holographic::Hologra
     FILETIME ft; GetSystemTimePreciseAsFileTime(&ft);
     Windows::Foundation::DateTime dt;
     dt.UniversalTime = (int64)ft.dwLowDateTime | ((int64)ft.dwHighDateTime << 32);
-    dt.Kind = Windows::Foundation::DateTimeKind::Utc;
-    auto ts = _spatialPerception->CreatePerceptionTimestamp(dt);
+        auto ts = _spatialPerception->CreatePerceptionTimestamp(dt);
     if (ts == nullptr) return;
     auto pointerPose = Windows::UI::Input::Spatial::SpatialPointerPose::TryGetAtTimestamp(coordSystem, ts);
     if (pointerPose == nullptr) return;
@@ -569,8 +568,8 @@ void StreamerPV::AppMain::UpdateHeadPose(Windows::Graphics::Holographic::Hologra
     if (head == nullptr) return;
     auto pos = head->Position;
     auto fwd = head->ForwardDirection;
-    _headPos.x = pos.X; _headPos.y = pos.Y; _headPos.z = pos.Z;
-    _headFwd.x = fwd.X; _headFwd.y = fwd.Y; _headFwd.z = fwd.Z;
+    _headPos.x = pos.x; _headPos.y = pos.y; _headPos.z = pos.z;
+    _headFwd.x = fwd.x; _headFwd.y = fwd.y; _headFwd.z = fwd.z;
     _hasHead = true;
 }
 
