@@ -9,6 +9,7 @@
 #pragma once
 #include "ShortThrowToFDepthCapture.h"
 #include "Rendering/PointCloudRenderer.h"
+#include "Rendering/Texture2D.h"
 #include <vector>
 
 namespace StreamerPV
@@ -87,5 +88,15 @@ namespace StreamerPV
                 void FinishScan();
                 void SaveModel();
                 void AccumulatePoints(const std::vector<DirectX::XMFLOAT3>& pts);
-            };
+
+                        // UI (M2): on-screen card with buttons/countdown/progress + gaze hit-test.
+                        void UpdateHeadPose(Windows::Graphics::Holographic::HolographicFrame^ frame);
+                        void BuildUiCard();
+                        int HitTestButton(const DirectX::XMFLOAT3& origin, const DirectX::XMFLOAT3& dir);
+                        Rendering::Texture2DPtr _uiTexture;   // opaque card texture (buttons/countdown/progress)
+                        bool _uiDirty = true;
+                        DirectX::XMFLOAT3 _headPos{ 0.f, 0.f, 0.f };
+                        DirectX::XMFLOAT3 _headFwd{ 0.f, 0.f, -1.f };
+                        bool _hasHead = false;
+                    };
 }

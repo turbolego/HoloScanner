@@ -312,17 +312,14 @@ void StreamerPV::AppMain::OnSpatialInput(
         SetEnableLongThrow(!_enableLongThrow);
         return;
     }
-    switch (_state)
-    {
-    case ScanState::Idle:
-        StartScan();
-        break;
-    case ScanState::Scanning:
-        FinishScan();
-        break;
-    default:
-        break; // countdown / done: ignore taps here (UI buttons handled in M2b)
-    }
+    int btn = HitTestButton(_headPos, _headFwd);
+    if (btn < 0) btn = -1;
+    // per-state primary action fallback; with one actionable button per state the result matches
+    if (btn == 0) StartScan();
+    else if (btn == 1) FinishScan();
+    else if (btn == 2) { _state = ScanState::Idle; Log(L"[Scan] reset to idle"); }
+    else if (_state == ScanState::Idle) StartScan();
+    else if (_state == ScanState::Scanning) FinishScan();
 }
 
 double StreamerPV::AppMain::NowSeconds()
@@ -346,6 +343,92 @@ void StreamerPV::AppMain::AccumulatePoints(const std::vector<DirectX::XMFLOAT3>&
         if (_scanPoints.size() >= (size_t)_scanPointCap) break;
         _scanPoints.push_back(pts[i]);
     }
+}
+
+
+static const unsigned char kFont5x7[37][5] = {
+    // space
+    {0x00,0x00,0x00,0x00,0x00},
+    // A
+    {0x0E,0x11,0x11,0x1F,0x11},
+    // B
+    {0x1E,0x11,0x11,0x1E,0x11},
+    // C
+    {0x0E,0x11,0x10,0x10,0x0E},
+    // D
+    {0x1E,0x11,0x11,0x11,0x1E},
+    // E
+    {0x1F,0x10,0x1E,0x10,0x1F},
+    // F
+    {0x1F,0x10,0x1E,0x10,0x10},
+    // G
+    {0x0E,0x11,0x10,0x11,0x1F},
+    // H
+    {0x11,0x11,0x1F,0x11,0x11},
+    // I
+    {0x0E,0x04,0x04,0x04,0x0E},
+    // J
+    {0x07,0x02,0x02,0x12,0x0C},
+    // K
+    {0x11,0x12,0x1C,0x12,0x11},
+    // L
+    {0x10,0x10,0x10,0x10,0x1F},
+    // M
+    {0x11,0x1B,0x15,0x11,0x11},
+    // N
+    {0x11,0x19,0x15,0x13,0x11},
+    // O
+    {0x0E,0x11,0x11,0x11,0x0E},
+    // P
+    {0x1E,0x11,0x1E,0x10,0x10},
+    // Q
+    {0x0E,0x11,0x11,0x12,0x0D},
+    // R
+    {0x1E,0x11,0x1E,0x12,0x11},
+    // S
+    {0x0F,0x10,0x0E,0x01,0x1E},
+    // T
+    {0x1F,0x04,0x04,0x04,0x04},
+    // U
+    {0x11,0x11,0x11,0x11,0x0E},
+    // V
+    {0x11,0x11,0x11,0x1A,0x04},
+    // W
+    {0x11,0x11,0x15,0x1B,0x11},
+    // X
+    {0x11,0x1A,0x04,0x1A,0x11},
+    // Y
+    {0x11,0x1A,0x04,0x04,0x04},
+    // Z
+    {0x1F,0x01,0x02,0x04,0x1F},
+    // 0
+    {0x0E,0x11,0x13,0x11,0x0E},
+    // 1
+    {0x04,0x0C,0x04,0x04,0x0E},
+    // 2
+    {0x1E,0x02,0x0C,0x02,0x1E},
+    // 3
+    {0x1E,0x02,0x0E,0x02,0x1E},
+    // 4
+    {0x11,0x11,0x1F,0x02,0x04},
+    // 5
+    {0x1F,0x10,0x1E,0x02,0x1E},
+    // 6
+    {0x0E,0x10,0x1E,0x11,0x0E},
+    // 7
+    {0x1F,0x01,0x02,0x04,0x04},
+    // 8
+    {0x0E,0x11,0x0E,0x11,0x0E},
+    // 9
+    {0x0E,0x11,0x0F,0x02,0x0E},
+};
+static const int kFontFirst = 'A'; // index 0 = space, then A-Z (26), then 0-9 (10)
+static inline const unsigned char* Glyph(char ch)
+{
+    if (ch == ' ') return kFont5x7[0];
+    if (ch >= 'A' && ch <= 'Z') return kFont5x7[1 + (ch - 'A')];
+    if (ch >= '0' && ch <= '9') return kFont5x7[27 + (ch - '0')];
+    return kFont5x7[0];
 }
 
 void StreamerPV::AppMain::SaveModel()
@@ -394,6 +477,141 @@ void StreamerPV::AppMain::FinishScan()
     SaveModel();
 }
 
+
+void StreamerPV::AppMain::BuildUiCard()
+{
+    const int W = 1024, H = 640;
+    if (_uiTexture == nullptr || _uiTexture->GetWidth() != W || _uiTexture->GetHeight() != H)
+        _uiTexture = std::make_shared<Rendering::Texture2D>(_deviceResources, W, H, DXGI_FORMAT_B8G8R8A8_UNORM);
+    auto px = _uiTexture->MapCPUTexture<uint8_t>(D3D11_MAP_WRITE);
+    // opaque dark card
+    for (int i = 0; i < W * H; ++i) { px[i*4+0]=24; px[i*4+1]=24; px[i*4+2]=32; px[i*4+3]=255; }
+
+    auto putText = [&](int x0, int y0, const std::wstring& s, unsigned char r, unsigned char g, unsigned char b, int scale)
+    {
+        int x = x0;
+        for (wchar_t ch : s)  // narrow: assume ASCII via wide->char
+        {
+            if (ch > 127) ch = (wchar_t)127;
+            const unsigned char* gl = Glyph((char)ch);
+            for (int row = 0; row < 7; ++row)
+                for (int col = 0; col < 5; ++col)
+                    if (gl[col] & (0x40 >> row))
+                        for (int sy = 0; sy < scale; ++sy)
+                            for (int sx = 0; sx < scale; ++sx)
+                            {
+                                int X = x + col*scale + sx, Y = y0 + row*scale + sy;
+                                if (X>=0&&X<W&&Y>=0&&Y<H) { size_t i=(size_t)Y*W+X; px[i*4+0]=r; px[i*4+1]=g; px[i*4+2]=b; px[i*4+3]=255; }
+                            }
+            x += 6 * scale;
+        }
+    };
+    auto fillRect = [&](int u0,int v0,int u1,int v1,unsigned char r,unsigned char g,unsigned char b)
+    {
+        for (int y=v0;y<v1;++y) for (int x=u0;x<u1;++x) if (x>=0&&x<W&&y>=0&&y<H){ size_t i=(size_t)y*W+x; px[i*4+0]=r; px[i*4+1]=g; px[i*4+2]=b; px[i*4+3]=255; }
+    };
+
+    int btnU0=112, btnV0=200, btnW=800, btnH=180; // primary button rect (uv px)
+    if (_state == ScanState::Idle)
+    {
+        putText(64, 40, L"SCAN", 230,230,240, 4);
+        fillRect(btnU0,btnV0,btnU0+btnW,btnV0+btnH, 40,140,220);
+        putText(btnU0+40, btnV0+50, L"START SCAN", 255,255,255, 6);
+    }
+    else if (_state == ScanState::Countdown)
+    {
+        double remain = _countdownEndSeconds - NowSeconds();
+        int n = remain > 0 ? (int)remain : 0; if (n < 0) n = 0; if (n > 3) n = 3;
+        putText(64, 40, L"GET READY", 230,230,240, 4);
+        wchar_t buf[8]; swprintf_s(buf, L"%d", n);
+        putText(360, 150, buf, 255,220,60, 12);
+        putText(150, 420, L"Scanning in...", 200,200,210, 4);
+    }
+    else if (_state == ScanState::Scanning)
+    {
+        putText(64, 40, L"SCANNING", 120,220,255, 5);
+        // progress bar (animated by frame count / cap)
+        double prog = _scanPointCap > 0 ? std::min(1.0, (double)_scanPoints.size()/_scanPointCap) : 0.0;
+        int pbX0=112, pbY0=470, pbW=800, pbH=40;
+        fillRect(pbX0,pbY0,pbX0+pbW,pbY0+pbH, 60,60,80);
+        fillRect(pbX0,pbY0,pbX0+(int)(pbW*prog),pbY0+pbH, 80,200,255);
+        fillRect(btnU0,btnV0,btnU0+btnW,btnV0+btnH, 40,160,80);
+        putText(btnU0+60, btnV0+50, L"DONE / OK", 255,255,255, 6);
+    }
+    else // Done
+    {
+        putText(64, 40, L"SAVED", 120,255,140, 6);
+        fillRect(btnU0,btnV0,btnU0+btnW,btnV0+btnH, 40,140,220);
+        putText(btnU0+40, btnV0+50, L"SCAN AGAIN", 255,255,255, 6);
+    }
+    _uiTexture->UnmapCPUTexture();
+    _uiTexture->CopyCPU2GPU();
+    _uiDirty = false;
+}
+
+void StreamerPV::AppMain::UpdateHeadPose(Windows::Graphics::Holographic::HolographicFrame^ frame)
+{
+    _hasHead = false;
+    if (frame == nullptr) return;
+    auto prediction = frame->CurrentPrediction;
+    if (prediction == nullptr) return;
+    auto cameras = prediction->CameraPoses;
+    if (cameras == nullptr || cameras->Size == 0) return;
+    float hx=0,hy=0,hz=0,fx=0,fy=0,fz=0; bool got=false;
+    for each (auto cam in cameras)
+    {
+        auto t = cam->Transform;
+        hx = t.m14; hy = t.m24; hz = t.m34;
+        fx = t.m13; fy = t.m23; fz = t.m33;
+        got = true; break;
+    }
+    if (!got) return;
+    _headPos.x = hx; _headPos.y = hy; _headPos.z = hz;
+    float len = sqrtf(fx*fx+fy*fy+fz*fz);
+    if (len > 1e-6f) { fx/=len; fy/=len; fz/=len; }
+    _headFwd.x = -fx; _headFwd.y = -fy; _headFwd.z = -fz; // camera looks down -Z
+    _hasHead = true;
+}
+
+int StreamerPV::AppMain::HitTestButton(const DirectX::XMFLOAT3& origin, const DirectX::XMFLOAT3& dir)
+{
+    if (!_hasHead || _uiTexture == nullptr) return -1;
+    // card transform (mirror OnRender placement)
+    DirectX::XMFLOAT3 cardPos; float yaw;
+    {
+        // recompute the same placement as OnRender
+        cardPos.x = _headPos.x + 2.0f*_headFwd.x;
+        cardPos.y = _headPos.y + 2.0f*_headFwd.y;
+        cardPos.z = _headPos.z + 2.0f*_headFwd.z;
+        yaw = atan2f(-_headFwd.z, -_headFwd.x) + (float)DirectX::XM_PI_OVER_2;
+    }
+    // card axes (quad in XY facing +Z, yaw about Y)
+    float cx = cosf(yaw), sy = sinf(yaw);
+    DirectX::XMFLOAT3 right{ cx, 0.f, -sy };
+    DirectX::XMFLOAT3 up{ 0.f, 1.f, 0.f };
+    DirectX::XMFLOAT3 normal{ sy, 0.f, cx }; // +Z after yaw
+    // ray vs plane: normal . (origin-cardPos) + t*(normal.dir)=0
+    float denom = dir.x*normal.x + dir.y*normal.y + dir.z*normal.z;
+    if (fabsf(denom) < 1e-6f) return -1;
+    float ox = origin.x-cardPos.x, oy = origin.y-cardPos.y, oz = origin.z-cardPos.z;
+    float t = -(ox*normal.x+oy*normal.y+oz*normal.z)/denom;
+    if (t <= 0.f) return -1;
+    float hx = origin.x + t*dir.x, hy = origin.y + t*dir.y, hz = origin.z + t*dir.z;
+    // local coords -> UV [0,1] for a 0.71 x 0.4 m quad centered at cardPos
+    float lx = (hx-cardPos.x)*right.x + (hy-cardPos.y)*right.y + (hz-cardPos.z)*right.z;
+    float ly = (hx-cardPos.x)*up.x    + (hy-cardPos.y)*up.y    + (hz-cardPos.z)*up.z;
+    const float halfW = 0.355f, halfH = 0.2f;
+    float u = (lx/halfW)*0.5f + 0.5f;
+    float v = 1.0f - (ly/halfH)*0.5f - 0.5f; // flip V
+    if (u < 0.f || u > 1.f || v < 0.f || v > 1.f) return -1;
+    // button rects in UV (match BuildUiCard, 1024x640)
+    auto inRect = [&](float pu, float pv, float u0,int v0,int w,int h){ float uu=u0/1024.f, vv=v0/640.f, uw=w/1024.f, vh=h/640.f; return (pu>=uu&&pu<=uu+uw&&pv>=vv&&pv<=vv+vh); };
+    if (_state == ScanState::Idle)     return inRect(u,v,112,200,800,180) ? 0 : -1;
+    if (_state == ScanState::Scanning) return inRect(u,v,112,200,800,180) ? 1 : -1;
+    if (_state == ScanState::Done)     return inRect(u,v,112,200,800,180) ? 2 : -1;
+    return -1;
+}
+
 void StreamerPV::AppMain::OnHolographicSpaceChanged(
     _In_ Windows::Graphics::Holographic::HolographicSpace^ holographicSpace)
 {
@@ -410,6 +628,8 @@ void StreamerPV::AppMain::OnUpdate(
     (void)stepTimer;
     if (_depthCapture != nullptr)
     {
+        UpdateHeadPose(holographicFrame);
+        if (_hudRenderer != nullptr) _hudRenderer->Update(stepTimer);
         if (_state == ScanState::Countdown && NowSeconds() >= _countdownEndSeconds)
         {
             _state = ScanState::Scanning;
@@ -439,6 +659,19 @@ void StreamerPV::AppMain::OnRender()
     {
         _pointCloudRenderer->Update(*cloud, DirectX::XMFLOAT3(0.2f, 0.9f, 1.0f));
         _pointCloudRenderer->Render();
+    }
+    // UI card (buttons/countdown/progress) holographically in front of the head
+    if (_hudRenderer != nullptr)
+    {
+        if (_uiDirty) BuildUiCard();
+        if (_uiTexture != nullptr && _hasHead)
+        {
+            DirectX::XMFLOAT3 cp;
+            cp.x = _headPos.x + 2.0f*_headFwd.x; cp.y = _headPos.y + 2.0f*_headFwd.y; cp.z = _headPos.z + 2.0f*_headFwd.z;
+            float yaw = atan2f(-_headFwd.z, -_headFwd.x) + (float)DirectX::XM_PI_OVER_2;
+            _hudRenderer->PositionAt(cp, yaw);
+            _hudRenderer->Render(_uiTexture);
+        }
     }
 }
 

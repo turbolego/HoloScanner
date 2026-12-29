@@ -45,6 +45,13 @@ namespace Rendering
             return _position;
         }
 
+        // Place the card at a world position, rotated about Y by rotationYRadians.
+        void PositionAt(Windows::Foundation::Numerics::float3 pos, float rotationYRadians)
+        {
+            _position = pos;
+            _rotationInRadians = rotationYRadians;
+        }
+
     private:
         // Cached pointer to device resources.
         Graphics::DeviceResourcesPtr _deviceResources;
